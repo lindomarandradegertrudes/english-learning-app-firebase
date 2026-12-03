@@ -2,7 +2,7 @@
  * Única função do servidor (Vercel): recebe { acao, args } e chama a ação com quem está logado.
  * Uma função só = fica "acordada" para todas as ações e cabe no limite do plano gratuito.
  */
-import { quem } from './_lib/base.js';
+import { quem, situacaoChave } from './_lib/base.js';
 import * as casos from './_lib/casos.js';
 
 const ACOES = {
@@ -20,6 +20,8 @@ const ACOES = {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  // Abrir /api/app no navegador: diagnóstico da configuração (sem mostrar segredos).
+  if (req.method === 'GET') return res.status(200).json({ ok: true, servidor: 'no ar', ...situacaoChave() });
   if (req.method !== 'POST') return res.status(405).json({ ok: false, erro: 'Use POST.' });
   try {
     const corpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});

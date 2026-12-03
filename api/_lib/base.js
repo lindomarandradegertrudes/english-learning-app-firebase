@@ -19,7 +19,7 @@ function iniciar() {
   if (!getApps().length) {
     const conta = process.env.FIREBASE_SERVICE_ACCOUNT;
     if (conta) {
-      const json = JSON.parse(Buffer.from(conta, 'base64').toString('utf8'));
+      const json = JSON.parse(Buffer.from(conta.trim(), 'base64').toString('utf8'));
       initializeApp({ credential: cert(json), projectId: json.project_id });
     } else {
       // Emuladores (computador): basta o id do projeto.
@@ -33,6 +33,18 @@ function iniciar() {
 }
 export const db = () => iniciar().db;
 
+/** Diagnóstico sem segredos: a chave existe, é lida e é de qual projeto (o id do projeto é público). */
+export function situacaoChave() {
+  const conta = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!conta) return { chave: 'faltando' };
+  let json;
+  try { json = JSON.parse(Buffer.from(conta.trim(), 'base64').toString('utf8')); } catch (e) { return { chave: 'ilegível (não é o arquivo .json convertido em base64)', tamanho: conta.length }; }
+  return {
+    chave: json.private_key && json.client_email ? 'ok' : 'incompleta', projeto: json.project_id || '?',
+    professores: lista(process.env.PROFESSORES).length, dominios: lista(process.env.DOMINIOS_ALUNOS),
+  };
+}
+
 const lista = (v) => String(v || '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 /** Confere o login (token do Firebase) e devolve { email, nome, professor }. */
@@ -40,8 +52,16 @@ export async function quem(req) {
   const h = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '');
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) throw erro('Entre com a sua conta Google da escola.', 401);
+  let svc;
+  try { svc = iniciar(); } catch (e) {
+    console.error('Chave do Firebase (FIREBASE_SERVICE_ACCOUNT) não pôde ser lida: ' + e.name);
+    throw erro('O servidor está sem a chave do Firebase certa. Avise o professor.', 500);
+  }
   let d;
-  try { d = await iniciar().auth.verifyIdToken(token); } catch (e) { throw erro('Sua sessão expirou. Recarregue a página e entre de novo.', 401); }
+  try { d = await svc.auth.verifyIdToken(token); } catch (e) {
+    console.error('Login recusado: ' + (e.code || e.name) + ' — ' + String(e.message || '').slice(0, 300));
+    throw erro('Sua sessão expirou. Recarregue a página e entre de novo.', 401);
+  }
   const email = String(d.email || '').toLowerCase();
   if (!email || d.email_verified === false) throw erro('Esta conta Google não tem e-mail confirmado.', 403);
   const professor = lista(process.env.PROFESSORES).includes(email);
