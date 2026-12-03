@@ -124,6 +124,31 @@ test('casos e cadeados (servidor)', async (t) => {
     assert.equal(ab.patente.concluidos, 1);
   });
 
+  await t.test('resultados da turma e zerar jogada', async () => {
+    const col = db().collection('alunos');
+    await col.doc('ana@escola.test').set({ email: 'ana@escola.test', nome: 'Ana Silva', turma: '7ºA', serie: '7º' });
+    await col.doc('dani@escola.test').set({ email: 'dani@escola.test', nome: 'Dani Reis', turma: '7ºA', serie: '7º' });
+    await col.doc('bia@escola.test').set({ email: 'bia@escola.test', nome: 'Bia Souza', turma: '7ºB', serie: '7º' });
+    await col.doc('caio@escola.test').set({ email: 'caio@escola.test', nome: 'Caio Lima', turma: '6ºA', serie: '6º' });
+    let r = await casos.profResultadosCaso(prof, 'teste-1', '');
+    assert.deepEqual(r.turmas, ['7ºA', '7ºB'], 'só turmas da série do caso');
+    assert.equal(r.turma, '7ºA');
+    assert.deepEqual(r.linhas.map((l) => [l.nome, l.situacao]), [['Ana Silva', 'concluido'], ['Dani Reis', 'nao']]);
+    assert.equal(r.resumo.jogaram, 1);
+    assert.equal(r.resumo.concluiram, 1);
+    assert.equal(r.cadeados.length, 3);
+    assert.ok(r.linhas[0].treinos >= 1, 'jogar de novo conta como treino');
+    assert.ok(r.linhas[0].concluido_em, 'data de conclusão');
+    assert.equal(r.cadeados[0].chegaram, 1);
+    await casos.alunoAbrirCaso(bia, 'teste-1');
+    r = await casos.profResultadosCaso(prof, 'teste-1', '7ºB');
+    assert.equal(r.linhas[0].situacao, 'andamento');
+    r = await casos.profZerarJogadas(prof, 'teste-1', 'bia@escola.test', '7ºB');
+    assert.equal(r.linhas[0].situacao, 'nao');
+    assert.match(await falha(casos.profResultadosCaso(ana, 'teste-1', '7ºA')), /Só o professor/);
+    await Promise.all((await col.get()).docs.map((d) => d.ref.delete()));
+  });
+
   await t.test('professor: resultados, reimportar mantém aberto, fechar e excluir', async () => {
     await casos.alunoAbrirCaso(prof, 'teste-1');
     let l = await casos.profListarCasos(prof);

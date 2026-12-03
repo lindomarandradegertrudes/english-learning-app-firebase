@@ -254,4 +254,87 @@ export async function profExcluirCaso(eu, id) {
   return profListarCasos(eu);
 }
 
+// ---------- Resultados de um caso numa turma ----------
+
+const media1 = (l) => (l.length ? Math.round((l.reduce((s, x) => s + x, 0) / l.length) * 10) / 10 : null);
+const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : t ? new Date(t).toISOString() : '');
+
+/** Resultados de um caso numa turma. Vale a 1ª jogada de cada aluno; as outras são treino. */
+export async function profResultadosCaso(eu, id, turma) {
+  exigirProfessor(eu);
+  const [caso, alunosSnap, jogadasSnap] = await Promise.all([
+    lerCaso(id),
+    db().collection('alunos').get(),
+    db().collection('jogadas').where('casoId', '==', String(id)).get(),
+  ]);
+  const todos = alunosSnap.docs.map((d) => d.data());
+  const turmas = [...new Set(todos.filter((a) => caso.serie === SERIE_TODAS || a.serie === caso.serie).map((a) => a.turma))].sort();
+  turma = turmas.includes(turma) ? turma : (turmas[0] || '');
+  const alunos = todos.filter((a) => a.turma === turma).sort((a, b) => a.nome.localeCompare(b.nome));
+  const jogadas = jogadasSnap.docs.map((d) => d.data());
+  const travasCaso = caso.dados.travas || [];
+
+  const valendo = [];
+  const linhas = alunos.map((a) => {
+    const js = jogadas.filter((j) => j.email === a.email);
+    const v = js.find((j) => Number(j.numero) === 1);
+    const linha = {
+      email: a.email, nome: a.nome, situacao: 'nao', pontos: null, erros: 0, dicas: 0, revelados: 0, travas: [],
+      treinos: js.filter((j) => Number(j.numero) > 1).length, final_texto: '', concluido_em: '',
+    };
+    if (!v) return linha;
+    let estado;
+    try { estado = JSON.parse(v.estadoJson); } catch (e) { return linha; }
+    valendo.push(estado);
+    linha.situacao = v.status === 'concluido' ? 'concluido' : 'andamento';
+    linha.pontos = v.status === 'concluido' ? Number(v.pontos) || 0 : somaPontos_(estado);
+    linha.erros = estado.travas.reduce((s, t) => s + t.erros, 0);
+    linha.dicas = estado.travas.reduce((s, t) => s + t.dicas, 0);
+    linha.revelados = estado.travas.filter((t) => t.revelada).length;
+    linha.travas = estado.travas.map((t) => ({ pontos: t.pontos, valor: t.valor, aberta: t.aberta, revelada: t.revelada, dicas: t.dicas, erros: t.erros }));
+    linha.final_texto = v.finalTexto || '';
+    linha.concluido_em = v.status === 'concluido' ? quando(v.concluidoEm) : '';
+    return linha;
+  });
+
+  // Cada cadeado: quantos chegaram nele, acerto médio de quem abriu, erros, dicas e respostas reveladas.
+  const cadeados = travasCaso.map((t, i) => {
+    const est = valendo.map((e) => e.travas[i]).filter((x) => x && (x.aberta || x.erros || x.dicas));
+    const abertas = est.filter((x) => x.aberta);
+    return {
+      n: i + 1, titulo: t.titulo || '', tipo: t.tipo || '', etiquetas: (t.etiquetas || []).map((e) => e.codigo + ' · ' + e.foco),
+      chegaram: est.length, abertas: abertas.length,
+      acerto: media1(abertas.map((x) => (x.valor ? (x.pontos / x.valor) * 100 : 0))),
+      erros: est.reduce((s, x) => s + x.erros, 0), dicas: est.reduce((s, x) => s + x.dicas, 0),
+      revelados: est.filter((x) => x.revelada).length, retomar: false,
+    };
+  });
+  // Para retomar em aula: os 2 cadeados com menor acerto (abaixo de 70%), como no relatório do app atual.
+  cadeados.filter((t) => t.acerto !== null && t.acerto < 70)
+    .sort((a, b) => a.acerto - b.acerto || b.revelados - a.revelados).slice(0, 2)
+    .forEach((t) => { t.retomar = true; });
+
+  const concl = linhas.filter((l) => l.situacao === 'concluido');
+  return {
+    caso: { id: caso.id, titulo: caso.titulo, serie: caso.serie, mes: caso.mes, status: caso.status },
+    turma, turmas,
+    resumo: {
+      alunos: linhas.length, jogaram: linhas.filter((l) => l.situacao !== 'nao').length, concluiram: concl.length,
+      media: media1(concl.map((l) => l.pontos)), erros: media1(concl.map((l) => l.erros)), dicas: media1(concl.map((l) => l.dicas)),
+    },
+    linhas, cadeados,
+  };
+}
+
+/** Apaga todas as jogadas de um aluno nesse caso: ele recomeça do zero, valendo. */
+export async function profZerarJogadas(eu, id, email, turma) {
+  exigirProfessor(eu);
+  email = String(email || '').toLowerCase();
+  const s = await db().collection('jogadas').where('casoId', '==', String(id)).where('email', '==', email).get();
+  const lote = db().batch();
+  s.docs.forEach((d) => lote.delete(d.ref));
+  await lote.commit();
+  return profResultadosCaso(eu, id, turma);
+}
+
 export { somaPontos_ };

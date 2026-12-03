@@ -21,6 +21,7 @@ function desenharLista() {
       <td><span class="situacao ${c.status === 'aberto' ? 'aberto' : ''}">${c.status === 'aberto' ? 'Aberto' : 'Rascunho'}</span></td>
       <td>${c.concluiram} / ${c.jogaram} concluíram</td>
       <td class="acoes">
+        <a class="btn" href="./resultados.html?caso=${encodeURIComponent(c.id)}">Resultados</a>
         <a class="btn alt" href="./caso.html?caso=${encodeURIComponent(c.id)}">▶ Jogar</a>
         <button class="btn ${c.status === 'aberto' ? 'alt' : ''}" type="button" data-status="${esc(c.id)}" data-para="${c.status === 'aberto' ? 'rascunho' : 'aberto'}">${c.status === 'aberto' ? 'Fechar' : 'Abrir'}</button>
         <button class="btn alt" type="button" data-excluir="${esc(c.id)}">Excluir</button>

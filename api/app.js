@@ -17,6 +17,8 @@ const ACOES = {
   profImportarCasos: casos.profImportarCasos,
   profStatusCaso: casos.profStatusCaso,
   profExcluirCaso: casos.profExcluirCaso,
+  profResultadosCaso: casos.profResultadosCaso,
+  profZerarJogadas: casos.profZerarJogadas,
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,

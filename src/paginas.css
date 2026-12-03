@@ -31,3 +31,19 @@ textarea.json { width: 100%; min-height: 180px; font-family: ui-monospace, Conso
 select.filtro { font: inherit; font-family: var(--font-body); border: var(--line); border-radius: 4px; padding: 4px 8px; background: var(--panel); }
 .aviso-pagina ul { margin: 6px 0 0; padding-left: 22px; font-weight: 400; }
 @media (max-width: 640px) { .tabela-prof td.acoes { white-space: normal; } .tabela-prof td.acoes .btn { margin: 4px 4px 0 0; } }
+/* Resultados de um caso */
+.linha-turma { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.linha-turma .btn { font-size: 1rem; padding: 2px 12px; }
+.resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.resumo div { border: var(--line); border-radius: 4px; padding: 8px 10px; background: var(--soft); display: flex; flex-direction: column; }
+.resumo b { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.1; }
+.resumo span { color: var(--muted); font-size: .9rem; }
+.tabela-prof tr.retomar td { background: #FFF4E5; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { border: 2px solid var(--ink); border-radius: 4px; padding: 0 6px; font-size: .82rem; font-weight: 700; white-space: nowrap; }
+.chip.cheio { background: var(--go); color: var(--panel); }
+.chip.parcial { background: var(--sun); }
+.chip.revelado { background: var(--pop); color: var(--panel); }
+.chip.fechado { background: var(--soft); color: var(--muted); border-color: var(--muted); }
+.frases { margin: 0; padding-left: 20px; }
+.frases li { margin: 6px 0; }
