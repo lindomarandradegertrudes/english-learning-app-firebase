@@ -7,6 +7,7 @@
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
 import { iniciarMonitor, pararMonitor, saidasAtuais, zerarSaidas, liberarSaidaParaLink } from './saidas.js';
+import { htmlFeedback, textoPuroHtml } from './feedback.js';
 
 const id = new URLSearchParams(location.search).get('id') || '';
 const NIVEL = { 4: 'Nível 4', 3: 'Nível 3', 2: 'Nível 2', 1: 'Nível 1' };
@@ -53,6 +54,7 @@ function correcaoHtml() {
         return `<tr><td><b>${esc(r.criterio)}</b></td><td><span class="nivel n${n - 1}">${NIVEL[n] || '—'}</span><div class="pt">${esc(r['n' + n] || '')}</div></td></tr>`;
       }).join('')}</tbody></table></div>
     ${c.comentario ? `<h3 class="sub">💬 Comentário do professor</h3><p class="quebra">${esc(c.comentario)}</p>` : ''}
+    ${c.feedback ? htmlFeedback(t.rubrica, c.niveis, c.feedback, t.entrega ? (t.entrega.formato === 'html' ? textoPuroHtml(t.entrega.texto) : t.entrega.texto) : '') : ''}
   </div>`;
 }
 

@@ -343,9 +343,9 @@ export async function profEncerrarQuestionarioTurmas(eu, id, turmas) {
 export async function profExcluirQuestionario(eu, id) {
   exigirProfessor(eu);
   const { ref, q } = await lerQuestionario(id);
-  // Respostas (notas) e, nas TDAs, também as entregas e os rascunhos.
+  // Respostas (notas) e, nas TDAs, também as entregas, os rascunhos do aluno e os rascunhos da correção com IA.
   const docs = [];
-  for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId']]) {
+  for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId'], ['rascunhosIa', 'tdaId']]) {
     docs.push(...(await db().collection(col).where(campo, '==', ref.id).get()).docs);
   }
   for (let i = 0; i < docs.length; i += 400) {

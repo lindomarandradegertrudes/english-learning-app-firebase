@@ -7,7 +7,8 @@
  * A TDA mora em questionarios/{id} com tipo "tda" e tdaJson (abrir, encerrar e excluir são os mesmos dos questionários).
  *   entregas/{tda~email}  { tdaId, email, turma, titulo, texto, formato ('html'|'texto'), link, origem ('online'|'papel'), saidas, enviadoEm, atualizadoEm }
  *   rascunhos/{tda~email} { tdaId, email, titulo, texto, link, atualizadoEm }
- *   respostas/{tda~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson: { rubrica, comentario }, origem: 'tda', respondidoEm }
+ *   respostas/{tda~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson: { rubrica, comentario, feedback? }, origem: 'tda', respondidoEm }
+ *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js)
  */
 import { db, erro } from './base.js';
 import { SERIES } from './regras.js';
@@ -16,13 +17,16 @@ import {
   TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
 } from './questionarios.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
+import { HABILIDADES, catalogoDaSerie, nomeHabilidade } from './habilidades.js';
+import { textoDaEntrega, validarFeedback, LOTE_CORRECAO_IA, MIN_PALAVRAS_IA } from './correcao-ia.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
 
 // ---------- Validação e importação ----------
 
-export function validarTda(t) {
+/** serie (opcional): para conferir as habilidades da TDA (ids do catálogo da série). */
+export function validarTda(t, serie) {
   t = t || {};
   const texto = (v) => String(v == null ? '' : v).trim();
   const lista = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map(texto).filter(Boolean);
@@ -32,6 +36,9 @@ export function validarTda(t) {
     canva: t.canva !== false,
     // Guardados para a correção com IA (etapa 4): mostrar a versão corrigida e orientações do professor.
     mostrarCorrigida: t.mostrarCorrigida === true, obsIa: texto(t.obsIa).slice(0, 2000),
+    // Habilidades que a TDA cobra (ids do catálogo da série): vão primeiro no "O que estudar" da correção com IA.
+    habilidades: [...new Set((Array.isArray(t.habilidades) ? t.habilidades : []).map(texto))]
+      .filter((h) => (HABILIDADES[serie] || []).some((x) => x.id === h)),
     rubrica: (Array.isArray(t.rubrica) ? t.rubrica : []).map((r) => ({
       criterio: texto(r && r.criterio), n4: texto(r && r.n4), n3: texto(r && r.n3), n2: texto(r && r.n2), n1: texto(r && r.n1), soProfessor: !!(r && r.soProfessor === true),
     })).filter((r) => r.criterio),
@@ -59,7 +66,7 @@ export async function importarTdas(itens) {
     const n = `TDA ${i + 1}${t.titulo ? ' ("' + t.titulo + '")' : ''}: `;
     if (!SERIES.includes(t.serie)) throw erro(n + 'informe a "serie" (6º, 7º, 8º ou 9º).');
     let tda;
-    try { tda = validarTda(t); } catch (e) { throw erro(n + e.message); }
+    try { tda = validarTda(t, t.serie); } catch (e) { throw erro(n + e.message); }
     if (t.modo === 'grupo') avisos.push(`"${t.titulo || 'TDA'}": era em grupo e entrou como individual (o grupo volta com a etapa dos grupos).`);
     const id = t.id ? String(t.id).replace(/[^\w-]/g, '-').slice(0, 80) : '';
     const ref = id ? col.doc(id) : col.doc();
@@ -86,7 +93,7 @@ export async function importarTdas(itens) {
   return { importadas, avisos };
 }
 
-async function lerTda(id) {
+export async function lerTda(id) {
   const r = await lerQuestionario(id);
   if (r.q.tipo !== 'tda' || !r.q.tda) throw erro('Esta atividade não é uma TDA.');
   return r;
@@ -98,7 +105,10 @@ function correcaoDe(r) {
   if (!r) return null;
   let d = {};
   try { d = JSON.parse(r.detalheJson || '{}'); } catch (e) { /* sem detalhe */ }
-  return { pontuacao: r.pontuacao, total: r.total, percentual: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '', respondido_em: quando(r.respondidoEm) };
+  return {
+    pontuacao: r.pontuacao, total: r.total, percentual: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '',
+    feedback: d.feedback || null, respondido_em: quando(r.respondidoEm),
+  };
 }
 
 function entregaPublica(e, comSaidas) {
@@ -143,6 +153,14 @@ export async function alunoAbrirTda(eu, id) {
   ]);
   const ab = eu.professor ? { restanteMs: null, ate: '' } : disponivel(q, eu.turma);
   const correcao = nota.exists ? correcaoDe(nota.data()) : null;
+  // O aluno vê a versão corrigida só se a TDA permitir; as habilidades do "estudar" vão com o nome.
+  if (correcao && correcao.feedback) {
+    correcao.feedback = {
+      ...correcao.feedback,
+      versao_corrigida: q.tda.mostrarCorrigida ? correcao.feedback.versao_corrigida : '',
+      estudar: (correcao.feedback.estudar || []).map((x) => ({ ...x, nome: nomeHabilidade(x.habilidade) })),
+    };
+  }
   const r = rasc.exists ? rasc.data() : null;
   return {
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
@@ -243,11 +261,14 @@ export async function profListarTdas(eu) {
 export async function profResultadosTda(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  const [alunosSnap, ents, notas] = await Promise.all([
+  const [alunosSnap, ents, notas, rascIa] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
+    db().collection('rascunhosIa').where('tdaId', '==', q.id).get(),
   ]);
+  const rascunhos = {};
+  rascIa.docs.forEach((d) => { rascunhos[d.data().email] = { ...d.data().rascunho, criado_em: quando(d.data().criadoEm) }; });
   const ent = {};
   ents.docs.forEach((d) => { ent[d.data().email] = d.data(); });
   const nota = {};
@@ -255,16 +276,23 @@ export async function profResultadosTda(eu, id) {
   const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
     const e = ent[a.email];
     const puro = e ? (e.formato === 'html' ? textoPuro(e.texto) : String(e.texto || '')) : '';
+    const correcao = nota[a.email] ? correcaoDe(nota[a.email]) : null;
     return {
       email: a.email, nome: a.nome, turma: a.turma,
       entrega: e ? { titulo: e.titulo || '', link: e.link || '', origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
         saidas: e.saidas || null, enviado_em: quando(e.enviadoEm), atualizado_em: quando(e.atualizadoEm) } : null,
-      correcao: nota[a.email] ? correcaoDe(nota[a.email]) : null,
+      correcao,
+      // Correção com IA: texto suficiente para o pedido? Rascunho importado (só de quem ainda não foi corrigido)?
+      ia: { podePedir: !!e && !correcao && textoDaEntrega(e).palavras >= MIN_PALAVRAS_IA, rascunho: !correcao ? rascunhos[a.email] || null : null },
     };
   });
   return {
     tda: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, status: q.status, tempo: q.tempo, ...q.tda },
     turmas: [...new Set(alunos.map((a) => a.turma))].sort(), alunos,
+    ia: {
+      lote: LOTE_CORRECAO_IA,
+      habilidades: catalogoDaSerie(q.serie).map((h) => ({ id: h.id, nome: h.nome.replace(/^Base: /, ''), daTda: (q.tda.habilidades || []).includes(h.id) })),
+    },
   };
 }
 
@@ -284,19 +312,25 @@ async function alunoDaSerie(q, email) {
   return s.data();
 }
 
-/** Grava a correção: um nível (1 a 4) por critério e um comentário. Nota = soma ÷ (4 × critérios). */
-export async function profCorrigirTda(eu, id, email, niveis, comentario) {
+/**
+ * Grava a correção: um nível (1 a 4) por critério e um comentário. Nota = soma ÷ (4 × critérios).
+ * feedback (opcional): o feedback detalhado revisado (vindo do rascunho da IA). Publicar apaga o rascunho.
+ */
+export async function profCorrigirTda(eu, id, email, niveis, comentario, feedback) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
   const n = q.tda.rubrica.length;
   const lv = (Array.isArray(niveis) ? niveis : []).map(Number);
   if (lv.length !== n || lv.some((v) => ![1, 2, 3, 4].includes(v))) throw erro(`Marque um nível em todos os ${n} critérios.`);
   const a = await alunoDaSerie(q, email);
+  const fb = validarFeedback(feedback, q);
   const soma = lv.reduce((s, v) => s + v, 0);
   await db().collection('respostas').doc(idResposta(q.id, a.email)).set({
     questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n, percentual: pct(soma, 4 * n),
-    detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000) }), origem: 'tda', respondidoEm: new Date(),
+    detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) }),
+    origem: 'tda', respondidoEm: new Date(),
   });
+  await db().collection('rascunhosIa').doc(idResposta(q.id, a.email)).delete();
   return profResultadosTda(eu, id);
 }
 

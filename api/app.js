@@ -7,6 +7,7 @@ import * as casos from './_lib/casos.js';
 import * as alunos from './_lib/alunos.js';
 import * as quest from './_lib/questionarios.js';
 import * as tdas from './_lib/tdas.js';
+import * as ia from './_lib/correcao-ia.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -47,6 +48,9 @@ const ACOES = {
   profCorrigirTda: tdas.profCorrigirTda,
   profApagarCorrecaoTda: tdas.profApagarCorrecaoTda,
   profEntregaPapel: tdas.profEntregaPapel,
+  profPedidoCorrecaoIa: ia.profPedidoCorrecaoIa,
+  profImportarCorrecaoIa: ia.profImportarCorrecaoIa,
+  profDescartarRascunhoIa: ia.profDescartarRascunhoIa,
 };
 
 export default async function handler(req, res) {
