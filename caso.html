@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>English Learning App · Case</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
+</head>
+<body>
+  <!-- Mesma marcação do app atual (CasoMotor.html); o código da tela fica em src/motor.js. -->
+<div class="wrap" id="app">
+  <div class="carregando" id="carregando">LOADING…</div>
+  <div class="panel erro-caixa" id="erro" hidden></div>
+  <div id="jogo" hidden>
+    <header class="top">
+      <a class="voltar" id="voltar" href="#">← Missions</a>
+      <button class="voltar" id="btn-estudo" type="button" hidden>📖 STUDY</button>
+      <div class="logo" id="logo"></div>
+      <div class="issue" id="issue"></div>
+      <span class="modo" id="modo" hidden></span>
+      <div class="status">
+        <div class="locks" id="locks" aria-label="Locks"></div>
+        <div class="points"><small>POINTS</small><span id="pts">0</span></div>
+      </div>
+    </header>
+    <section class="panel est" id="estudo" hidden></section>
+    <section class="panel strip" id="abertura"></section>
+    <div class="grid" id="grade">
+      <section id="sec-ev">
+        <p class="caption">EVIDENCE</p>
+        <div class="panel ev">
+          <div class="tabs" role="tablist" id="tabs"></div>
+          <div id="evidence" role="tabpanel"></div>
+        </div>
+      </section>
+      <section aria-live="polite">
+        <p class="caption">CASE FILE</p>
+        <div class="panel desk" id="desk"></div>
+      </section>
+    </div>
+  </div>
+</div>
+  <script type="module" src="/src/caso.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+/* Páginas de lista (missões do aluno e painel do professor), no mesmo visual de HQ dos casos. */
+.pagina { padding: 16px; }
+.pagina .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
+.pagina .quem { margin-left: auto; font-family: var(--font-body); font-size: .95rem; background: var(--panel); border: var(--line); border-radius: 4px; padding: 4px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pagina .quem button { font: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; color: var(--ink); padding: 0; }
+.caixa { padding: 18px 20px; margin-bottom: 18px; font-family: var(--font-body); }
+.caixa h2 { font-family: var(--font-display); letter-spacing: .05em; font-weight: 400; font-size: 1.8rem; margin: 0 0 8px; }
+.caixa p { margin: 6px 0; }
+.serie-titulo { font-family: var(--font-display); letter-spacing: .06em; font-size: 1.6rem; color: var(--ink); margin: 22px 0 10px; text-shadow: 2px 2px 0 var(--panel); }
+.serie-num { font-family: var(--font-body); font-weight: 700; font-size: 1.2rem; letter-spacing: 0; }
+.missoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.missao { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; text-decoration: none; color: var(--ink); font-family: var(--font-body); }
+.missao:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+.missao b { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; letter-spacing: .04em; line-height: 1.1; }
+.missao .info { color: var(--muted); font-size: .9rem; }
+.selo-missao { align-self: flex-start; border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; font-size: .85rem; font-weight: 700; background: var(--sun); }
+.selo-missao.feito { background: var(--go); color: var(--panel); }
+.selo-missao.andando { background: var(--orange); color: var(--panel); }
+.vazio { font-family: var(--font-body); }
+textarea.json { width: 100%; min-height: 180px; font-family: ui-monospace, Consolas, monospace; font-size: .9rem; border: var(--line); border-radius: 4px; padding: 8px; box-sizing: border-box; }
+.tabela-prof { width: 100%; border-collapse: collapse; font-family: var(--font-body); }
+.tabela-prof th, .tabela-prof td { border-bottom: 2px solid var(--soft); padding: 8px 6px; text-align: left; vertical-align: middle; }
+.tabela-prof td.acoes { white-space: nowrap; text-align: right; }
+.tabela-prof td.acoes .btn { font-size: 1rem; padding: 2px 10px; margin-left: 6px; }
+.situacao { font-weight: 700; }
+.situacao.aberto { color: var(--go); }
+.aviso-pagina { font-family: var(--font-body); font-weight: 700; margin: 10px 0 0; }
+.aviso-pagina.erro { color: var(--pop); }
+@media (max-width: 640px) { .tabela-prof td.acoes { white-space: normal; } .tabela-prof td.acoes .btn { margin: 4px 4px 0 0; } }

@@ -1,0 +1,36 @@
+/**
+ * Única função do servidor (Vercel): recebe { acao, args } e chama a ação com quem está logado.
+ * Uma função só = fica "acordada" para todas as ações e cabe no limite do plano gratuito.
+ */
+import { quem } from './_lib/base.js';
+import * as casos from './_lib/casos.js';
+
+const ACOES = {
+  alunoListarCasos: casos.alunoListarCasos,
+  alunoAbrirCaso: casos.alunoAbrirCaso,
+  alunoVerificar: casos.alunoVerificar,
+  alunoDica: casos.alunoDica,
+  alunoEnviarFinal: casos.alunoEnviarFinal,
+  alunoNovaJogada: casos.alunoNovaJogada,
+  profListarCasos: casos.profListarCasos,
+  profImportarCasos: casos.profImportarCasos,
+  profStatusCaso: casos.profStatusCaso,
+  profExcluirCaso: casos.profExcluirCaso,
+};
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, erro: 'Use POST.' });
+  try {
+    const corpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const fn = Object.prototype.hasOwnProperty.call(ACOES, corpo.acao) ? ACOES[corpo.acao] : null;
+    if (!fn) return res.status(400).json({ ok: false, erro: 'Ação desconhecida.' });
+    const eu = await quem(req);
+    const r = await fn(eu, ...(Array.isArray(corpo.args) ? corpo.args : []));
+    return res.status(200).json({ ok: true, r });
+  } catch (e) {
+    if (e && e.publico) return res.status(e.status || 400).json({ ok: false, erro: e.message });
+    console.error(e);
+    return res.status(500).json({ ok: false, erro: 'Erro no servidor. Tente de novo em alguns segundos.' });
+  }
+}

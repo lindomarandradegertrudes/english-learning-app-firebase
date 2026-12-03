@@ -1,0 +1,10 @@
+rules_version = '2';
+// O navegador não lê nem grava o banco direto: tudo passa pela função do servidor (api/app.js),
+// que confere o login e esconde as respostas dos cadeados.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}

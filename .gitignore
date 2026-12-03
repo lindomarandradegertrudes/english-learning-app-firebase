@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.local
+.env.*.local
+*.log
+firebase-debug.*
+firestore-debug.log
+ui-debug.log
+# Chave da conta de serviço do Firebase: nunca no GitHub
+*service-account*.json
+*-firebase-adminsdk-*.json
