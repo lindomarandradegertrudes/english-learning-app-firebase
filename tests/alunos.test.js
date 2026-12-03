@@ -47,7 +47,7 @@ test('lista de alunos', async (t) => {
     assert.equal(r.alunos.length, 3);
     assert.equal((await buscarAluno('ana@escola.test')).turma, '8ºA', 'troca de turma vale na hora');
     r = await alunos.profExcluirAluno(prof, 'bia@escola.test');
-    assert.equal(r.length, 2);
+    assert.equal(r.alunos.length, 2);
     assert.equal(await buscarAluno('bia@escola.test'), null);
   });
 

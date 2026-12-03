@@ -47,3 +47,30 @@ select.filtro { font: inherit; font-family: var(--font-body); border: var(--line
 .chip.fechado { background: var(--soft); color: var(--muted); border-color: var(--muted); }
 .frases { margin: 0; padding-left: 20px; }
 .frases li { margin: 6px 0; }
+input.num { width: 5em; }
+.nivel { border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.nivel.n0 { background: #FFD9DF; } .nivel.n1 { background: #FFF1C2; } .nivel.n2 { background: #D6F0FF; } .nivel.n3 { background: #CFF5E2; }
+/* Questionários */
+.chip-turma { display: inline-block; border: 2px solid var(--muted); border-radius: 4px; padding: 0 6px; font: inherit; font-size: .85rem; color: var(--muted); background: var(--soft); margin: 2px 0; }
+button.chip-turma.aberta { border-color: var(--ink); background: var(--go); color: var(--panel); font-weight: 700; cursor: pointer; }
+.linha-abrir td { background: #FFF9E0; }
+.marca { display: inline-flex; gap: 4px; align-items: center; margin-right: 10px; }
+textarea.json.curto { min-height: 70px; font-family: var(--font-body); }
+details.ia { border-top: 2px dashed var(--soft); margin-top: 12px; padding-top: 8px; }
+details.ia summary { cursor: pointer; }
+/* Questionário do aluno */
+.barra-quiz { position: sticky; top: 0; z-index: 5; background: var(--sun); border: var(--line); border-radius: 4px; padding: 6px 12px; font-weight: 700; margin-bottom: 14px; box-shadow: 3px 3px 0 var(--ink); }
+.barra-quiz.pouco { background: var(--pop); color: var(--panel); }
+.aviso-saida { background: var(--panel); border: var(--line); border-radius: 4px; padding: 6px 12px; }
+.questao .apoio { white-space: pre-wrap; background: var(--soft); border-left: 4px solid var(--blue); padding: 8px 12px; margin: 10px 0; font-family: var(--font-body); }
+.questao .enunciado { font-weight: 700; margin: 10px 0; }
+.opcao { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.opcao:hover { background: var(--soft); }
+.opcao input { margin-top: 5px; transform: scale(1.25); }
+.lista-ativ { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-bottom: 8px; }
+.ativ { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-decoration: none; color: var(--ink); font-family: var(--font-body); background: #FFF9E0; }
+.ativ:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+.ativ b { font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; letter-spacing: .04em; line-height: 1.1; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-style: normal; letter-spacing: .05em; }
+.erro-texto { color: var(--pop); font-weight: 700; }
+input.lancar { font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }

@@ -5,6 +5,7 @@
 import { quem, situacaoChave } from './_lib/base.js';
 import * as casos from './_lib/casos.js';
 import * as alunos from './_lib/alunos.js';
+import * as quest from './_lib/questionarios.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -22,6 +23,19 @@ const ACOES = {
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,
+  profSalvarFaixas: quest.profSalvarFaixas,
+  alunoListarQuestionarios: quest.alunoListarQuestionarios,
+  alunoAbrirQuestionario: quest.alunoAbrirQuestionario,
+  alunoResponder: quest.alunoResponder,
+  profListarQuestionarios: quest.profListarQuestionarios,
+  profImportarQuestionarios: quest.profImportarQuestionarios,
+  profStatusQuestionario: quest.profStatusQuestionario,
+  profAbrirQuestionarioTurmas: quest.profAbrirQuestionarioTurmas,
+  profEncerrarQuestionarioTurmas: quest.profEncerrarQuestionarioTurmas,
+  profExcluirQuestionario: quest.profExcluirQuestionario,
+  profResultadosQuestionario: quest.profResultadosQuestionario,
+  profLancarRespostas: quest.profLancarRespostas,
+  profExcluirResposta: quest.profExcluirResposta,
 };
 
 export default async function handler(req, res) {

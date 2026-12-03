@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
   return {
     build: {
       rollupOptions: {
-        input: { index: resolve('index.html'), caso: resolve('caso.html'), professor: resolve('professor.html'), resultados: resolve('resultados.html') },
+        input: { index: resolve('index.html'), caso: resolve('caso.html'), professor: resolve('professor.html'), resultados: resolve('resultados.html'),
+          questionario: resolve('questionario.html'), questResultados: resolve('quest-resultados.html') },
       },
     },
     plugins: [{

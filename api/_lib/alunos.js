@@ -6,6 +6,7 @@
  * A turma é "6ºA", "7ºB"...; a série ("6º") vem da turma e decide quais casos o aluno vê.
  */
 import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
+import { calcularNiveis } from './questionarios.js';
 
 const MINUSCULAS = ['da', 'de', 'do', 'das', 'dos', 'e'];
 const MAX_LINHAS = 2000;
@@ -73,9 +74,14 @@ async function lista() {
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
 }
 
+/** Lista com a média e o nível de cada aluno (questionários) e as faixas dos níveis. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
-  return lista();
+  const [alunos, n] = await Promise.all([lista(), calcularNiveis()]);
+  return {
+    faixas: n.faixas,
+    alunos: alunos.map((a) => ({ ...a, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) })),
+  };
 }
 
 /** Acrescenta os novos e atualiza nome/turma de quem já estava (o e-mail é a chave). Ninguém é apagado. */
@@ -97,7 +103,7 @@ export async function profImportarAlunos(eu, texto) {
   }
   esquecerAlunos();
   const novos = alunos.filter((a) => !existentes.has(a.email)).length;
-  return { novos, atualizados: alunos.length - novos, problemas: problemas.slice(0, 30), totalProblemas: problemas.length, alunos: await lista() };
+  return { novos, atualizados: alunos.length - novos, problemas: problemas.slice(0, 30), totalProblemas: problemas.length, ...(await profListarAlunos(eu)) };
 }
 
 export async function profExcluirAluno(eu, email) {
@@ -106,5 +112,5 @@ export async function profExcluirAluno(eu, email) {
   if (!email.includes('@') || email.includes('/')) throw erro('Aluno não encontrado.');
   await db().collection('alunos').doc(email).delete();
   esquecerAlunos();
-  return lista();
+  return profListarAlunos(eu);
 }

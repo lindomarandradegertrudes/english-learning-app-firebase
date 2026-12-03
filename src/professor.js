@@ -1,9 +1,11 @@
-/** Painel do professor: aba Casos (colar o JSON, abrir/fechar, jogar, excluir) e aba Alunos (colar a lista por turma). */
+/** Painel do professor: abas Casos, Questionários e Alunos (lista por turma, média e nível). */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
+import { montarQuestionarios, abrirQuestionarios } from './prof-questionarios.js';
 
 let casos = [];
 let alunos = [];
+let faixas = null;
 let turmaVista = '';
 
 function aviso(texto, ehErro, id) {
@@ -41,16 +43,25 @@ function desenharAlunos() {
   $('filtro-turma').innerHTML = `<option value="">Todas as turmas (${alunos.length})</option>` +
     turmas.map((t) => `<option value="${esc(t)}"${t === turmaVista ? ' selected' : ''}>${esc(t)} (${alunos.filter((a) => a.turma === t).length})</option>`).join('');
   $('lista-alunos').innerHTML = vistos.length ? `<div class="table-wrap"><table class="tabela-prof">
-    <thead><tr><th>Turma</th><th>Nome</th><th>E-mail</th><th></th></tr></thead>
+    <thead><tr><th>Turma</th><th>Nome</th><th>E-mail</th><th>Média</th><th>Nível</th><th></th></tr></thead>
     <tbody>${vistos.map((a) => `<tr><td>${esc(a.turma)}</td><td>${esc(a.nome)}</td><td class="pt">${esc(a.email)}</td>
+      <td>${a.media === null ? '—' : String(a.media).replace('.', ',') + '%'}<div class="pt">${a.avaliacoes ? a.avaliacoes + (a.avaliacoes === 1 ? ' avaliação' : ' avaliações') : ''}</div></td>
+      <td>${a.nivel ? `<span class="nivel n${['Iniciante', 'Básico', 'Intermediário', 'Avançado'].indexOf(a.nivel)}">${esc(a.nivel)}</span>` : ''}</td>
       <td class="acoes"><button class="btn alt" type="button" data-excluir-aluno="${esc(a.email)}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="vazio">Nenhum aluno ainda. Cole a lista acima e clique em Importar lista.</p>';
+  if (faixas) {
+    $('faixa-b').value = faixas.faixaBasico;
+    $('faixa-i').value = faixas.faixaIntermediario;
+    $('faixa-a').value = faixas.faixaAvancado;
+  }
 }
+
+function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; desenharAlunos(); }
 
 async function abrirAlunos() {
   if (abrirAlunos.feito) return;
   abrirAlunos.feito = true;
-  try { alunos = await chamar('profListarAlunos'); desenharAlunos(); } catch (e) {
+  try { receberAlunos(await chamar('profListarAlunos')); } catch (e) {
     abrirAlunos.feito = false;
     $('lista-alunos').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
   }
@@ -58,17 +69,18 @@ async function abrirAlunos() {
 
 function mostrarAba(qual) {
   document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('alt', b.dataset.aba !== qual));
-  $('aba-casos').hidden = qual !== 'casos';
-  $('aba-alunos').hidden = qual !== 'alunos';
-  history.replaceState(null, '', qual === 'alunos' ? '#alunos' : location.pathname);
+  ['casos', 'questionarios', 'alunos'].forEach((k) => { $('aba-' + k).hidden = qual !== k; });
+  history.replaceState(null, '', qual === 'casos' ? location.pathname : '#' + qual);
   if (qual === 'alunos') abrirAlunos();
+  if (qual === 'questionarios') abrirQuestionarios();
 }
 
 (async () => {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./">Missões</a>');
   $('conteudo').innerHTML = `
-    <nav class="abas-prof"><button class="btn" type="button" data-aba="casos">CASOS</button><button class="btn alt" type="button" data-aba="alunos">ALUNOS</button></nav>
+    <nav class="abas-prof"><button class="btn" type="button" data-aba="casos">CASOS</button><button class="btn alt" type="button" data-aba="questionarios">QUESTIONÁRIOS</button><button class="btn alt" type="button" data-aba="alunos">ALUNOS</button></nav>
+    <div id="aba-questionarios" hidden></div>
     <div id="aba-alunos" hidden>
     <div class="panel caixa">
       <h2>IMPORTAR ALUNOS</h2>
@@ -81,6 +93,13 @@ function mostrarAba(qual) {
     <div class="panel caixa"><h2>ALUNOS</h2>
       <p><select id="filtro-turma" class="filtro"></select></p>
       <div id="lista-alunos"><div class="carregando">LOADING…</div></div></div>
+    <div class="panel caixa"><h2>NÍVEIS</h2>
+      <p>O nível vem da média de todos os questionários respondidos (diagnóstico e mensais). Média mínima (%) para cada nível; abaixo do Básico é Iniciante.</p>
+      <p class="linha-turma"><label>Básico <input class="filtro num" type="number" id="faixa-b" min="1" max="100"></label>
+        <label>Intermediário <input class="filtro num" type="number" id="faixa-i" min="1" max="100"></label>
+        <label>Avançado <input class="filtro num" type="number" id="faixa-a" min="1" max="100"></label>
+        <button class="btn alt" type="button" id="salvar-faixas">Salvar faixas</button></p>
+      <div class="aviso-pagina" id="aviso-faixas" aria-live="polite"></div></div>
     </div>
     <div id="aba-casos">
     <div class="panel caixa">
@@ -93,8 +112,15 @@ function mostrarAba(qual) {
     <div class="panel caixa"><h2>CASOS</h2><div id="lista"><div class="carregando">LOADING…</div></div></div>
     </div>`;
 
+  montarQuestionarios($('aba-questionarios'));
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
-  if (location.hash === '#alunos') mostrarAba('alunos');
+  if (location.hash === '#alunos' || location.hash === '#questionarios') mostrarAba(location.hash.slice(1));
+
+  $('salvar-faixas').onclick = () => acao($('salvar-faixas'), async () => {
+    await chamar('profSalvarFaixas', { faixaBasico: $('faixa-b').value, faixaIntermediario: $('faixa-i').value, faixaAvancado: $('faixa-a').value });
+    receberAlunos(await chamar('profListarAlunos'));
+    aviso('✅ Faixas salvas e níveis recalculados.', false, 'aviso-faixas');
+  }, 'aviso-faixas');
 
   $('filtro-turma').onchange = () => { turmaVista = $('filtro-turma').value; desenharAlunos(); };
 
@@ -102,8 +128,7 @@ function mostrarAba(qual) {
     const texto = $('lista-colada').value.trim();
     if (!texto) { aviso('Cole a lista primeiro.', true, 'aviso-alunos'); return; }
     const r = await chamar('profImportarAlunos', texto);
-    alunos = r.alunos;
-    desenharAlunos();
+    receberAlunos(r);
     const partes = [];
     if (r.novos) partes.push(r.novos === 1 ? '1 aluno novo' : `${r.novos} alunos novos`);
     if (r.atualizados) partes.push(r.atualizados === 1 ? '1 atualizado' : `${r.atualizados} atualizados`);
@@ -122,7 +147,7 @@ function mostrarAba(qual) {
     if (!b) return;
     const a = alunos.find((x) => x.email === b.dataset.excluirAluno);
     if (!confirm(`Tirar ${a ? a.nome : b.dataset.excluirAluno} da lista? Ele não vai mais conseguir entrar. As jogadas continuam guardadas.`)) return;
-    acao(b, async () => { alunos = await chamar('profExcluirAluno', b.dataset.excluirAluno); desenharAlunos(); aviso('Aluno tirado da lista.', false, 'aviso-alunos'); }, 'aviso-alunos');
+    acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Aluno tirado da lista.', false, 'aviso-alunos'); }, 'aviso-alunos');
   });
 
   try { casos = await chamar('profListarCasos'); desenharLista(); } catch (e) {
