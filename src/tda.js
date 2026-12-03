@@ -12,6 +12,8 @@ import { htmlFeedback, textoPuroHtml } from './feedback.js';
 const id = new URLSearchParams(location.search).get('id') || '';
 const NIVEL = { 4: 'Nível 4', 3: 'Nível 3', 2: 'Nível 2', 1: 'Nível 1' };
 let t = null;
+// 'tda' = escrevendo a TDA; 'reescrita' = refazendo o texto depois da correção (o mesmo editor).
+let modo = 'tda';
 
 const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const palavras = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
@@ -42,11 +44,13 @@ function proposta() {
   </div>`;
 }
 
-function correcaoHtml() {
-  const c = t.correcao;
-  return `<div class="panel caixa">
-    <h2>CORREÇÃO</h2>
-    <div class="resumo"><div><b>${String(c.percentual).replace('.', ',')}%</b><span>${c.pontuacao} de ${c.total} pontos</span></div></div>
+const pctTxt = (v) => String(v).replace('.', ',') + '%';
+const textoDe = (e) => (e ? (e.formato === 'html' ? textoPuroHtml(e.texto) : e.texto) : '');
+
+/** Nota, níveis da rubrica, comentário e feedback de uma correção (da TDA ou da reescrita). */
+function corpoCorrecao(c, base) {
+  return `
+    <div class="resumo"><div><b>${pctTxt(c.percentual)}</b><span>${c.pontuacao} de ${c.total} pontos</span></div></div>
     <div class="table-wrap"><table class="tabela-prof rubrica">
       <thead><tr><th>Critério</th><th>Seu nível</th></tr></thead>
       <tbody>${t.rubrica.map((r, i) => {
@@ -54,12 +58,44 @@ function correcaoHtml() {
         return `<tr><td><b>${esc(r.criterio)}</b></td><td><span class="nivel n${n - 1}">${NIVEL[n] || '—'}</span><div class="pt">${esc(r['n' + n] || '')}</div></td></tr>`;
       }).join('')}</tbody></table></div>
     ${c.comentario ? `<h3 class="sub">💬 Comentário do professor</h3><p class="quebra">${esc(c.comentario)}</p>` : ''}
-    ${c.feedback ? htmlFeedback(t.rubrica, c.niveis, c.feedback, t.entrega ? (t.entrega.formato === 'html' ? textoPuroHtml(t.entrega.texto) : t.entrega.texto) : '') : ''}
+    ${c.feedback ? htmlFeedback(t.rubrica, c.niveis, c.feedback, textoDe(base)) : ''}`;
+}
+
+function correcaoHtml() {
+  const c = t.correcao;
+  const w = t.reescrita;
+  const cr = w && w.correcao;
+  // Reescrita corrigida: as duas notas, qual vale, a correção da reescrita; a 1ª correção fica em "ver a 1ª correção".
+  if (cr) {
+    return `<div class="panel caixa">
+      <h2>✍️ CORREÇÃO DA REESCRITA</h2>
+      <p>Nota da 1ª entrega: <b>${pctTxt(c.percentual)}</b> · Nota da reescrita: <b>${pctTxt(cr.percentual)}</b> ·
+        Vale: <b>${pctTxt(Math.max(c.percentual, cr.percentual))}</b> <span class="pt">(a maior)</span></p>
+      ${corpoCorrecao(cr, w.entrega)}
+    </div>
+    <details class="panel caixa"><summary><b>Ver a 1ª correção (${pctTxt(c.percentual)})</b></summary>${corpoCorrecao(c, t.entrega)}</details>`;
+  }
+  return `<div class="panel caixa"><h2>CORREÇÃO</h2>${corpoCorrecao(c, t.entrega)}</div>`;
+}
+
+/** ✍️ Reescrita (1ª chance): refazer o texto com o feedback, aberta pelo professor na aula. */
+function reescritaHtml() {
+  const w = t.reescrita;
+  if (!w || w.corrigida) return '';
+  return `<div class="panel caixa caixa-reescrita">
+    <h2>✍️ REESCRITA</h2>
+    <p>${w.aberta ? `🟢 Aberta agora, até <b>${esc(w.ate)}</b>. Refaça o seu texto no editor abaixo, usando o feedback e as correções do professor.`
+      : w.entrega ? 'Você já enviou a reescrita. Se o professor abrir de novo antes de corrigir, você ainda pode atualizar.'
+      : 'Você pode reescrever o seu texto usando o feedback do professor. O professor abre a reescrita durante a aula.'}</p>
+    <p class="pt">Fica valendo a maior nota entre a TDA e a reescrita. Dá para atualizar a reescrita até o professor corrigir.</p>
+    ${!w.aberta && w.entrega ? `<p class="pt">📨 Enviada em ${esc(data(w.entrega.atualizado_em))}</p>
+      ${w.entrega.titulo ? `<h3 class="sub">${esc(w.entrega.titulo)}</h3>` : ''}<div class="texto-entrega">${conteudoEntrega(w.entrega)}</div>` : ''}
+    ${!w.aberta && w.rascunho ? `<p class="pt">📝 Seu trabalho está salvo (ainda não enviado) · ${esc(data(w.rascunho.atualizado_em))}. Você continua quando o professor abrir de novo, em qualquer Chromebook.</p>` : ''}
   </div>`;
 }
 
-function entregaHtml(titulo) {
-  const e = t.entrega;
+function entregaHtml(titulo, outra) {
+  const e = outra || t.entrega;
   return `<div class="panel caixa"><h2>${titulo}</h2>
     <p class="pt">${e.origem === 'papel' ? 'Entregue no papel (digitado pelo professor)' : 'Enviado em ' + esc(data(e.atualizado_em))}</p>
     ${e.titulo ? `<h3 class="sub">${esc(e.titulo)}</h3>` : ''}
@@ -69,6 +105,10 @@ function entregaHtml(titulo) {
 }
 
 function formularioHtml() {
+  const rw = modo === 'reescrita';
+  const w = t.reescrita;
+  const enviada = rw ? w.entrega : t.entrega;
+  const ate = rw ? w.ate : t.ate;
   const barra = [['bold', '<b>B</b>', 'Negrito'], ['italic', '<i>I</i>', 'Itálico'], ['underline', '<u>U</u>', 'Sublinhado']]
     .map(([c, r, tt]) => `<button type="button" data-cmd="${c}" title="${tt}">${r}</button>`).join('') + '<span class="sep"></span>' +
     [['h2', '<strong>Título</strong>'], ['h3', 'Subtítulo'], ['p', 'Normal']].map(([b, r]) => `<button type="button" data-bloco="${b}">${r}</button>`).join('') + '<span class="sep"></span>' +
@@ -76,9 +116,9 @@ function formularioHtml() {
     '<button type="button" data-cmd="justifyLeft" title="Alinhar à esquerda">⇤</button><button type="button" data-cmd="justifyCenter" title="Centralizar">↔</button><button type="button" data-cmd="justifyRight" title="Alinhar à direita">⇥</button><span class="sep"></span>' +
     ['#212529', '#1c7ed6', '#e03131', '#2f9e44', '#7048e8', '#f76707'].map((c) => `<button type="button" class="cor" data-cor="${c}" style="background:${c}" title="Cor"></button>`).join('');
   return `<div class="panel caixa">
-    <h2>${t.entrega ? 'ATUALIZAR O TRABALHO' : 'SEU TRABALHO'}</h2>
-    ${t.entrega ? `<p class="aviso-pagina">✅ Você já enviou em ${esc(data(t.entrega.atualizado_em))}. Pode mudar e enviar de novo até o professor corrigir.</p>` : ''}
-    <p class="pt">${t.ate ? `⏱ Aberta até <b>${esc(t.ate)}</b>. Quando o tempo acaba, o trabalho fica salvo (não enviado) para a próxima aula.` : 'Aberta até o professor encerrar.'}
+    <h2>${rw ? '✍️ SUA REESCRITA' : enviada ? 'ATUALIZAR O TRABALHO' : 'SEU TRABALHO'}</h2>
+    ${enviada ? `<p class="aviso-pagina">✅ Você já enviou em ${esc(data(enviada.atualizado_em))}. Pode mudar e enviar de novo até o professor corrigir.</p>` : ''}
+    <p class="pt">${ate ? `⏱ Aberta até <b>${esc(ate)}</b>. Quando o tempo acaba, o trabalho fica salvo (não enviado) para a próxima aula.` : 'Aberta até o professor encerrar.'}
       ${t.monitorar && !t.teste ? ' ⚠️ Sair para outras abas ou janelas fica registrado para o professor.' : ''}</p>
     <p class="aviso-pagina erro aviso-saida" id="aviso-saida" hidden></p>
     <label class="campo">Título do trabalho <input class="filtro largo" id="titulo-trab" maxlength="200" autocomplete="off" spellcheck="false"></label>
@@ -88,9 +128,9 @@ function formularioHtml() {
         data-placeholder="Write your text here…" spellcheck="false" autocorrect="off" autocapitalize="off" data-gramm="false"></div>
     </div>
     <p class="linha-info pt"><span id="contagem">0 palavras</span><span id="rascunho-status"></span></p>
-    ${t.canva ? `<label class="campo">Link do trabalho (Canva, Google Docs…) <input class="filtro largo" id="link" type="url" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
+    ${t.canva && !rw ? `<label class="campo">Link do trabalho (Canva, Google Docs…) <input class="filtro largo" id="link" type="url" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
       <p class="linha-turma"><button class="btn alt" type="button" id="abrir-canva">🎨 Abrir o Canva</button><span class="pt" id="link-status">Use este botão para ir ao Canva e copiar o link do seu trabalho (Compartilhar › Copiar link).</span></p>` : ''}
-    <p class="linha-turma"><button class="btn" type="button" id="enviar">${t.entrega ? 'ENVIAR DE NOVO' : 'ENVIAR'}</button><span class="pt" id="relogio"></span></p>
+    <p class="linha-turma"><button class="btn" type="button" id="enviar">${rw ? (enviada ? 'ATUALIZAR A REESCRITA' : 'ENVIAR A REESCRITA') : enviada ? 'ENVIAR DE NOVO' : 'ENVIAR'}</button><span class="pt" id="relogio"></span></p>
     <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
   </div>`;
 }
@@ -98,18 +138,24 @@ function formularioHtml() {
 function desenhar(extraTopo) {
   pararTudo();
   let html = (extraTopo || '') + proposta();
-  if (t.correcao) html += correcaoHtml() + (t.entrega ? entregaHtml('SEU TRABALHO') : '');
-  else if (t.aberta) html += formularioHtml();
+  const w = t.reescrita;
+  modo = t.correcao && w && w.aberta ? 'reescrita' : 'tda';
+  if (t.correcao) {
+    html += correcaoHtml() + reescritaHtml();
+    if (modo === 'reescrita') html += formularioHtml() + (t.entrega ? entregaHtml('PRIMEIRA ENTREGA (A QUE FOI CORRIGIDA)') : '');
+    else if (t.entrega) html += entregaHtml(w && w.correcao ? 'PRIMEIRA ENTREGA' : 'SEU TRABALHO');
+    if (w && w.correcao && w.entrega) html += entregaHtml('SUA REESCRITA', w.entrega);
+  } else if (t.aberta) html += formularioHtml();
   else if (t.entrega) html += `<div class="panel caixa"><p class="aviso-pagina">✅ Enviada. Aguarde a correção do professor.</p></div>` + entregaHtml('SEU TRABALHO');
   else html += `<div class="panel caixa"><p>${t.comTempo ? '⏳ Esta TDA abre quando o professor liberar para a sua turma na aula.' : 'Esta TDA não está recebendo entregas agora.'}${t.rascunho ? ' O seu trabalho está salvo.' : ''}</p></div>`;
   html += '<p><a class="btn alt" href="./">← VOLTAR</a></p>';
   $('conteudo').innerHTML = html;
-  if (!t.correcao && t.aberta) prepararFormulario();
+  if ((!t.correcao && t.aberta) || modo === 'reescrita') prepararFormulario();
 }
 
 // ---------- Formulário: rascunho, servidor, relógio ----------
 let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '';
-const chaveLocal = () => 'rascunhoTda:' + t.id;
+const chaveLocal = () => 'rascunhoTda:' + t.id + (modo === 'reescrita' ? ':r' : '');
 function pararTudo() {
   clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
   temporizadorServidor = null;
@@ -132,7 +178,7 @@ async function salvarServidor() {
   const chave = JSON.stringify(dados);
   if (chave === ultimoSalvo) return;
   try {
-    const r = await chamar('alunoSalvarRascunhoTda', t.id, dados);
+    const r = await chamar(modo === 'reescrita' ? 'alunoSalvarRascunhoReescrita' : 'alunoSalvarRascunhoTda', t.id, dados);
     ultimoSalvo = chave;
     $('rascunho-status').textContent = `💾 Salvo às ${r.salvo_em}${t.teste ? ' (teste: não gravado)' : ' (continua de qualquer Chromebook)'}.`;
   } catch (e) {
@@ -159,17 +205,23 @@ function prepararFormulario() {
   // Vale o mais recente entre o rascunho deste computador e o do servidor (de outro Chromebook); senão, a entrega já enviada.
   let local = null;
   try { local = JSON.parse(localStorage.getItem(chaveLocal())) || null; } catch (e) { local = null; }
-  let servidor = t.rascunho;
+  // Na reescrita: o salvo no servidor, o deste computador, a reescrita já enviada ou o texto original (para corrigir).
+  const rw = modo === 'reescrita';
+  const enviada = rw ? t.reescrita.entrega : t.entrega;
+  let servidor = rw ? t.reescrita.rascunho : t.rascunho;
   if (local && servidor) {
     if ((local.em || 0) >= new Date(servidor.atualizado_em).getTime()) servidor = null; else local = null;
   }
-  if (local && t.entrega && (local.em || 0) < new Date(t.entrega.atualizado_em).getTime()) local = null;
-  const base = local || servidor || (t.entrega ? { titulo: t.entrega.titulo, texto: conteudoEntrega(t.entrega), link: t.entrega.link } : null);
+  if (local && enviada && (local.em || 0) < new Date(enviada.atualizado_em).getTime()) local = null;
+  const original = rw && !enviada && t.entrega ? { titulo: t.entrega.titulo, texto: conteudoEntrega(t.entrega) } : null;
+  const base = local || servidor || (enviada ? { titulo: enviada.titulo, texto: conteudoEntrega(enviada), link: enviada.link } : null) || original;
   $('titulo-trab').value = base ? base.titulo || '' : '';
   $('editor').innerHTML = base ? limparLocal(base.texto) : '';
   if ($('link')) $('link').value = base ? base.link || '' : '';
   $('rascunho-status').textContent = local ? '📝 Rascunho recuperado deste computador (ainda não enviado).'
-    : servidor ? `📝 Trabalho salvo recuperado (${data(servidor.atualizado_em)}). Ainda não enviado.` : '';
+    : servidor ? `📝 Trabalho salvo recuperado (${data(servidor.atualizado_em)}). Ainda não enviado.`
+    : original ? '📝 O editor começa com o seu texto original: corrija usando o feedback.'
+    : rw && enviada ? '📝 Esta é a reescrita que você enviou: atualize se quiser.' : '';
   ultimoSalvo = JSON.stringify(conteudo());
   contar();
 
@@ -202,10 +254,11 @@ function prepararFormulario() {
   $('enviar').addEventListener('click', enviar);
 
   if (t.monitorar && !t.teste) {
-    iniciarMonitor('t:' + t.id, () => $('aviso-saida'), () => { if ($('link-status')) $('link-status').textContent = '✅ Agora cole o link do trabalho no campo acima.'; });
+    iniciarMonitor((rw ? 'w:' : 't:') + t.id, () => $('aviso-saida'), () => { if ($('link-status')) $('link-status').textContent = '✅ Agora cole o link do trabalho no campo acima.'; });
   }
-  if (t.restanteMs != null) {
-    const fim = Date.now() + t.restanteMs;
+  const restante = rw ? t.reescrita.restanteMs : t.restanteMs;
+  if (restante != null) {
+    const fim = Date.now() + restante;
     const tick = async () => {
       const falta = fim - Date.now();
       if (falta <= 0) {
@@ -227,16 +280,19 @@ function prepararFormulario() {
 async function enviar() {
   const d = conteudo();
   if (!d.texto && !d.link) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto ou cole o link do trabalho antes de enviar.'; return; }
-  if (!confirm(t.entrega ? 'Enviar de novo? A versão nova substitui a anterior.' : 'Enviar o trabalho para o professor?')) return;
+  const rw = modo === 'reescrita';
+  if (rw && !d.texto) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto antes de enviar a reescrita.'; return; }
+  if (!confirm(rw ? 'Enviar a reescrita? Você poderá atualizar até o professor corrigir.'
+    : t.entrega ? 'Enviar de novo? A versão nova substitui a anterior.' : 'Enviar o trabalho para o professor?')) return;
   $('enviar').disabled = true;
   try {
-    const r = await chamar('alunoEnviarTda', t.id, { ...d, saidas: saidasAtuais() });
+    const r = await chamar(rw ? 'alunoEnviarReescrita' : 'alunoEnviarTda', t.id, { ...d, saidas: saidasAtuais() });
     if (r.teste) { $('aviso').className = 'aviso-pagina'; $('aviso').textContent = 'Teste do professor: o envio funcionaria, mas nada foi gravado.'; $('enviar').disabled = false; return; }
     try { localStorage.removeItem(chaveLocal()); } catch (e) { /* ignora */ }
     zerarSaidas();
     pararMonitor(true);
     t = r;
-    desenhar('<div class="panel caixa aviso-ok"><b>✅ Trabalho enviado!</b> O professor vai corrigir e a correção aparece aqui.</div>');
+    desenhar(`<div class="panel caixa aviso-ok"><b>✅ ${rw ? 'Reescrita enviada!' : 'Trabalho enviado!'}</b> O professor vai corrigir e a correção aparece aqui.</div>`);
   } catch (e) {
     $('enviar').disabled = false;
     $('aviso').className = 'aviso-pagina erro';

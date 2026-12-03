@@ -127,3 +127,5 @@ textarea.json.mini-texto { min-height: 48px; font-family: var(--font-body); }
 .fb-corrigida { white-space: pre-wrap; }
 .fb-corrigida mark { background: #D3F9D8; padding: 0 2px; border-radius: 3px; }
 #fb-corrigida { font-family: var(--font-body); min-height: 110px; }
+.caixa-reescrita { border-color: #4C6EF5; box-shadow: 6px 6px 0 #4C6EF5; }
+.primeira-versao { margin-top: 12px; border: 2px dashed var(--muted); border-radius: 4px; padding: 6px 10px; }

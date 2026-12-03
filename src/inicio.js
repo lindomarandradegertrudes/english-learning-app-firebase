@@ -15,7 +15,8 @@ const TIPO_Q = { diagnostico: 'Diagnóstico', mensal: 'Questionário mensal' };
 const SELO_TDA = {
   pendente: (t) => (t.aberta ? '<span class="selo-missao andando">TDA · aberta</span>' : '<span class="selo-missao">TDA · abre na aula</span>'),
   enviada: () => '<span class="selo-missao">TDA · enviada ✓</span>',
-  corrigida: (t) => `<span class="selo-missao feito">TDA · ${String(t.nota).replace('.', ',')}%</span>`,
+  corrigida: (t) => (t.reescrita && t.reescrita.aberta ? '<span class="selo-missao andando">✍️ Reescrita</span>'
+    : `<span class="selo-missao feito">TDA · ${String(t.nota).replace('.', ',')}%</span>`),
 };
 
 /** TDAs: abertas (para fazer), aguardando a aula, enviadas e corrigidas. */
@@ -24,7 +25,9 @@ function blocoTdas(ts) {
   return `<h2 class="serie-titulo">✍️ TDAs</h2><div class="lista-ativ">${ts.map((t) => `
     <a class="panel ativ tda" href="./tda.html?id=${encodeURIComponent(t.id)}">
       ${SELO_TDA[t.situacao](t)}<b>${esc(t.titulo)}</b>
-      <span class="info">${t.situacao === 'corrigida' ? 'Veja a correção' : t.aberta ? (t.ate ? 'aberta até ' + esc(t.ate) : 'aberta') + (t.situacao === 'enviada' ? ' · pode atualizar' : '') : t.situacao === 'enviada' ? 'aguardando correção' : 'o professor abre na aula'}</span></a>`).join('')}</div>`;
+      <span class="info">${t.reescrita && t.reescrita.aberta ? '✍️ Reescrita aberta' + (t.reescrita.ate ? ' até ' + esc(t.reescrita.ate) : '') + (t.reescrita.enviada ? ' · pode atualizar' : '')
+        : t.reescrita && t.reescrita.enviada && !t.reescrita.corrigida ? '✍️ Reescrita enviada · aguardando correção'
+        : t.situacao === 'corrigida' ? 'Veja a correção' : t.aberta ? (t.ate ? 'aberta até ' + esc(t.ate) : 'aberta') + (t.situacao === 'enviada' ? ' · pode atualizar' : '') : t.situacao === 'enviada' ? 'aguardando correção' : 'o professor abre na aula'}</span></a>`).join('')}</div>`;
 }
 
 /** Questionários que o aluno ainda precisa responder (aparecem antes das missões). */

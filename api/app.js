@@ -8,6 +8,7 @@ import * as alunos from './_lib/alunos.js';
 import * as quest from './_lib/questionarios.js';
 import * as tdas from './_lib/tdas.js';
 import * as ia from './_lib/correcao-ia.js';
+import * as rw from './_lib/reescritas.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -51,6 +52,13 @@ const ACOES = {
   profPedidoCorrecaoIa: ia.profPedidoCorrecaoIa,
   profImportarCorrecaoIa: ia.profImportarCorrecaoIa,
   profDescartarRascunhoIa: ia.profDescartarRascunhoIa,
+  alunoSalvarRascunhoReescrita: rw.alunoSalvarRascunhoReescrita,
+  alunoEnviarReescrita: rw.alunoEnviarReescrita,
+  profAbrirReescritaTurmas: rw.profAbrirReescritaTurmas,
+  profEncerrarReescritaTurmas: rw.profEncerrarReescritaTurmas,
+  profReescritaTda: rw.profReescritaTda,
+  profCorrigirReescrita: rw.profCorrigirReescrita,
+  profApagarCorrecaoReescrita: rw.profApagarCorrecaoReescrita,
 };
 
 export default async function handler(req, res) {

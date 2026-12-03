@@ -32,7 +32,7 @@ function doDoc(d) {
   try { questoes = JSON.parse(d.questoesJson || '[]'); } catch (e) { /* corrompido: sem questões */ }
   return {
     id: d.id, tipo: d.tipo, serie: d.serie, mes: d.mes || '', titulo: d.titulo, conteudo: d.conteudo || '', status: d.status || 'rascunho',
-    monitorar: d.monitorar !== false, tempo: Number(d.tempo) || 0, aberturas: d.aberturas || {}, questoes,
+    monitorar: d.monitorar !== false, tempo: Number(d.tempo) || 0, aberturas: d.aberturas || {}, aberturasReescrita: d.aberturasReescrita || {}, questoes,
     tda: d.tipo === 'tda' ? (() => { try { return JSON.parse(d.tdaJson || 'null'); } catch (e) { return null; } })() : null,
   };
 }
@@ -345,7 +345,7 @@ export async function profExcluirQuestionario(eu, id) {
   const { ref, q } = await lerQuestionario(id);
   // Respostas (notas) e, nas TDAs, também as entregas, os rascunhos do aluno e os rascunhos da correção com IA.
   const docs = [];
-  for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId'], ['rascunhosIa', 'tdaId']]) {
+  for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId'], ['rascunhosIa', 'tdaId'], ['reescritas', 'tdaId']]) {
     docs.push(...(await db().collection(col).where(campo, '==', ref.id).get()).docs);
   }
   for (let i = 0; i < docs.length; i += 400) {

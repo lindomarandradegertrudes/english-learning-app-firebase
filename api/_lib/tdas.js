@@ -8,7 +8,8 @@
  *   entregas/{tda~email}  { tdaId, email, turma, titulo, texto, formato ('html'|'texto'), link, origem ('online'|'papel'), saidas, enviadoEm, atualizadoEm }
  *   rascunhos/{tda~email} { tdaId, email, titulo, texto, link, atualizadoEm }
  *   respostas/{tda~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson: { rubrica, comentario, feedback? }, origem: 'tda', respondidoEm }
- *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js)
+ *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js); da reescrita: {tda#r~email}
+ *   reescritas/{tda~email} a reescrita (ver reescritas.js). Na resposta, percentualTda = nota da 1ª entrega e percentual = a que vale.
  */
 import { db, erro } from './base.js';
 import { SERIES } from './regras.js';
@@ -17,8 +18,11 @@ import {
   TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
 } from './questionarios.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
-import { HABILIDADES, catalogoDaSerie, nomeHabilidade } from './habilidades.js';
+import { HABILIDADES, catalogoDaSerie } from './habilidades.js';
 import { textoDaEntrega, validarFeedback, LOTE_CORRECAO_IA, MIN_PALAVRAS_IA } from './correcao-ia.js';
+import {
+  reescritaParaAluno, podeReescrever, aberturaReescrita, resumoReescrita, notaTda, feedbackParaAluno,
+} from './reescritas.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
@@ -101,12 +105,13 @@ export async function lerTda(id) {
 
 // ---------- Aluno ----------
 
-function correcaoDe(r) {
+export function correcaoDe(r) {
   if (!r) return null;
   let d = {};
   try { d = JSON.parse(r.detalheJson || '{}'); } catch (e) { /* sem detalhe */ }
+  // percentual = nota da 1ª entrega; vale = a maior entre a TDA e a reescrita (a que entra na média).
   return {
-    pontuacao: r.pontuacao, total: r.total, percentual: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '',
+    pontuacao: r.pontuacao, total: r.total, percentual: notaTda(r), vale: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '',
     feedback: d.feedback || null, respondido_em: quando(r.respondidoEm),
   };
 }
@@ -124,18 +129,27 @@ function entregaPublica(e, comSaidas) {
 /** TDAs da série do aluno: abertas agora, aguardando abrir (com tempo) ou já enviadas/corrigidas. */
 export async function alunoListarTdas(eu) {
   if (eu.professor) return [];
-  const [qs, minhasEntregas, minhasNotas] = await Promise.all([
+  const [qs, minhasEntregas, minhasNotas, minhasRw] = await Promise.all([
     db().collection('questionarios').where('tipo', '==', 'tda').where('serie', '==', eu.serie).get(),
     db().collection('entregas').where('email', '==', eu.email).select('tdaId').get(),
-    db().collection('respostas').where('email', '==', eu.email).select('questionarioId', 'percentual').get(),
+    db().collection('respostas').where('email', '==', eu.email).select('questionarioId', 'percentual', 'percentualTda').get(),
+    db().collection('reescritas').where('email', '==', eu.email).select('tdaId', 'correcao').get(),
   ]);
   const enviadas = new Set(minhasEntregas.docs.map((d) => d.data().tdaId));
-  const notas = {};
-  minhasNotas.docs.forEach((d) => { notas[d.data().questionarioId] = d.data().percentual; });
+  const notas = {}, dadosNota = {}, rws = {};
+  minhasNotas.docs.forEach((d) => { notas[d.data().questionarioId] = d.data().percentual; dadosNota[d.data().questionarioId] = d.data(); });
+  minhasRw.docs.forEach((d) => { rws[d.data().tdaId] = d.data(); });
   return qs.docs.map((d) => d.data()).filter((q) => q.status !== 'rascunho').map((q) => {
     const ab = disponivel({ status: q.status, tempo: Number(q.tempo) || 0, aberturas: q.aberturas || {} }, eu.turma);
     const situacao = notas[q.id] !== undefined ? 'corrigida' : enviadas.has(q.id) ? 'enviada' : 'pendente';
+    const qq = { ...q, aberturasReescrita: q.aberturasReescrita || {} };
+    const rw = podeReescrever(qq, dadosNota[q.id]) ? (() => {
+      const a = aberturaReescrita(qq, eu.turma, 0);
+      const x = rws[q.id];
+      return { aberta: a.aberta && !(x && x.correcao), ate: a.ate, enviada: !!x, corrigida: !!(x && x.correcao) };
+    })() : null;
     return {
+      reescrita: rw,
       id: q.id, titulo: q.titulo, mes: q.mes, aberta: !!ab, ate: ab ? ab.ate : '', situacao, nota: situacao === 'corrigida' ? notas[q.id] : null,
       aguardando: !ab && q.status === 'aberto' && Number(q.tempo) > 0,
     };
@@ -152,15 +166,9 @@ export async function alunoAbrirTda(eu, id) {
     db().collection('respostas').doc(chave).get(),
   ]);
   const ab = eu.professor ? { restanteMs: null, ate: '' } : disponivel(q, eu.turma);
-  const correcao = nota.exists ? correcaoDe(nota.data()) : null;
   // O aluno vê a versão corrigida só se a TDA permitir; as habilidades do "estudar" vão com o nome.
-  if (correcao && correcao.feedback) {
-    correcao.feedback = {
-      ...correcao.feedback,
-      versao_corrigida: q.tda.mostrarCorrigida ? correcao.feedback.versao_corrigida : '',
-      estudar: (correcao.feedback.estudar || []).map((x) => ({ ...x, nome: nomeHabilidade(x.habilidade) })),
-    };
-  }
+  const correcao = nota.exists ? feedbackParaAluno(q, correcaoDe(nota.data())) : null;
+  const reescrita = nota.exists ? await reescritaParaAluno(q, eu, nota.data()) : null;
   const r = rasc.exists ? rasc.data() : null;
   return {
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
@@ -168,7 +176,7 @@ export async function alunoAbrirTda(eu, id) {
     situacao: q.tda.situacao, produto: q.tda.produto, tarefas: q.tda.tarefas, criterios: q.tda.criterios,
     // A rubrica só aparece para o aluno depois da correção, junto com os níveis que ele recebeu.
     rubrica: correcao ? q.tda.rubrica.map((x) => ({ criterio: x.criterio, n4: x.n4, n3: x.n3, n2: x.n2, n1: x.n1 })) : null,
-    correcao,
+    correcao, reescrita,
     entrega: entregaPublica(ent.exists ? ent.data() : null),
     rascunho: r && (r.titulo || r.texto || r.link) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), link: r.link || '', atualizado_em: quando(r.atualizadoEm) } : null,
   };
@@ -261,14 +269,21 @@ export async function profListarTdas(eu) {
 export async function profResultadosTda(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  const [alunosSnap, ents, notas, rascIa] = await Promise.all([
+  const [alunosSnap, ents, notas, rascIa, rwSnap] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
     db().collection('rascunhosIa').where('tdaId', '==', q.id).get(),
+    db().collection('reescritas').where('tdaId', '==', q.id).get(),
   ]);
-  const rascunhos = {};
-  rascIa.docs.forEach((d) => { rascunhos[d.data().email] = { ...d.data().rascunho, criado_em: quando(d.data().criadoEm) }; });
+  const rascunhos = {}, rascunhosRw = {};
+  rascIa.docs.forEach((d) => {
+    const x = d.data();
+    (x.alvo === 'reescrita' ? rascunhosRw : rascunhos)[x.email] = { ...x.rascunho, criado_em: quando(x.criadoEm) };
+  });
+  const rws = {};
+  rwSnap.docs.forEach((d) => { rws[d.data().email] = d.data(); });
+  const ehTextoIa = (puro) => (puro.match(/[A-Za-zÀ-ÿ']+/g) || []).length >= MIN_PALAVRAS_IA;
   const ent = {};
   ents.docs.forEach((d) => { ent[d.data().email] = d.data(); });
   const nota = {};
@@ -277,7 +292,10 @@ export async function profResultadosTda(eu, id) {
     const e = ent[a.email];
     const puro = e ? (e.formato === 'html' ? textoPuro(e.texto) : String(e.texto || '')) : '';
     const correcao = nota[a.email] ? correcaoDe(nota[a.email]) : null;
+    const rw = resumoReescrita(rws[a.email], ehTextoIa);
+    if (rw) rw.rascunhoIa = !rw.correcao ? rascunhosRw[a.email] || null : null;
     return {
+      podeReescrever: podeReescrever(q, nota[a.email]), reescrita: rw,
       email: a.email, nome: a.nome, turma: a.turma,
       entrega: e ? { titulo: e.titulo || '', link: e.link || '', origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
         saidas: e.saidas || null, enviado_em: quando(e.enviadoEm), atualizado_em: quando(e.atualizadoEm) } : null,
@@ -289,6 +307,10 @@ export async function profResultadosTda(eu, id) {
   return {
     tda: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, status: q.status, tempo: q.tempo, ...q.tda },
     turmas: [...new Set(alunos.map((a) => a.turma))].sort(), alunos,
+    reescritaTurmas: [...new Set(alunos.map((a) => a.turma))].sort().map((t) => {
+      const ab = aberturaReescrita(q, t, 0);
+      return { turma: t, aberta: ab.aberta, ate: ab.ate };
+    }),
     ia: {
       lote: LOTE_CORRECAO_IA,
       habilidades: catalogoDaSerie(q.serie).map((h) => ({ id: h.id, nome: h.nome.replace(/^Base: /, ''), daTda: (q.tda.habilidades || []).includes(h.id) })),
@@ -325,8 +347,12 @@ export async function profCorrigirTda(eu, id, email, niveis, comentario, feedbac
   const a = await alunoDaSerie(q, email);
   const fb = validarFeedback(feedback, q);
   const soma = lv.reduce((s, v) => s + v, 0);
+  // Vale a maior nota entre a TDA e a reescrita já corrigida.
+  const rw = await db().collection('reescritas').doc(idResposta(q.id, a.email)).get();
+  const notaRw = rw.exists && rw.data().correcao ? rw.data().correcao.percentual : -1;
   await db().collection('respostas').doc(idResposta(q.id, a.email)).set({
-    questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n, percentual: pct(soma, 4 * n),
+    questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n,
+    percentualTda: pct(soma, 4 * n), percentual: Math.max(pct(soma, 4 * n), notaRw),
     detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) }),
     origem: 'tda', respondidoEm: new Date(),
   });
