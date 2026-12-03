@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "firebase emulators:exec --only auth,firestore --project demo-english-app \"vite\"",
     "build": "vite build",
