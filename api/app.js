@@ -9,6 +9,7 @@ import * as quest from './_lib/questionarios.js';
 import * as tdas from './_lib/tdas.js';
 import * as ia from './_lib/correcao-ia.js';
 import * as rw from './_lib/reescritas.js';
+import * as diarias from './_lib/diarias.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -59,6 +60,16 @@ const ACOES = {
   profReescritaTda: rw.profReescritaTda,
   profCorrigirReescrita: rw.profCorrigirReescrita,
   profApagarCorrecaoReescrita: rw.profApagarCorrecaoReescrita,
+  alunoDiarias: diarias.alunoDiarias,
+  profDiariasDados: diarias.profDiariasDados,
+  profSalvarPeriodo: diarias.profSalvarPeriodo,
+  profExcluirPeriodo: diarias.profExcluirPeriodo,
+  profFecharPeriodo: diarias.profFecharPeriodo,
+  profSalvarAula: diarias.profSalvarAula,
+  profExcluirAula: diarias.profExcluirAula,
+  profSalvarMarcacoes: diarias.profSalvarMarcacoes,
+  profSalvarFaixasDiarias: diarias.profSalvarFaixasDiarias,
+  profPlanilhaDiarias: diarias.profPlanilhaDiarias,
 };
 
 export default async function handler(req, res) {

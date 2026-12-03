@@ -129,3 +129,29 @@ textarea.json.mini-texto { min-height: 48px; font-family: var(--font-body); }
 #fb-corrigida { font-family: var(--font-body); min-height: 110px; }
 .caixa-reescrita { border-color: #4C6EF5; box-shadow: 6px 6px 0 #4C6EF5; }
 .primeira-versao { margin-top: 12px; border: 2px dashed var(--muted); border-radius: 4px; padding: 6px 10px; }
+
+/* Entregas diárias */
+input.filtro { font: inherit; font-family: var(--font-body); border: var(--line); border-radius: 4px; padding: 4px 8px; background: var(--panel); }
+#form-aula { margin: 12px 0 4px; }
+#form-aula .cresce { flex: 1; display: flex; gap: 6px; align-items: center; min-width: 220px; }
+#form-aula .cresce input { flex: 1; }
+.grade-diarias th.col-aula { text-align: center; vertical-align: top; min-width: 74px; }
+.grade-diarias .desc-aula { font-weight: 400; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto; }
+.grade-diarias .acoes-aula { display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.grade-diarias button.mini { font: inherit; font-size: .75rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); padding: 0 4px; cursor: pointer; }
+.grade-diarias td.nome-aluno { white-space: nowrap; }
+.grade-diarias td.cel-diaria { padding: 0; text-align: center; }
+.grade-diarias td.cel-diaria button { width: 100%; min-height: 34px; border: 0; background: transparent; font-size: 1.1rem; cursor: pointer; }
+.grade-diarias td.cel-diaria button:disabled { cursor: default; }
+.grade-diarias td.sE { background: #d3f9d8; } .grade-diarias td.sN { background: #ffe3e3; } .grade-diarias td.sD { background: #f1f3f5; }
+.grade-diarias td.sP button { color: var(--muted); }
+.cor-bonus { display: inline-block; border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.cor-bonus.verde { background: #b2f2bb; } .cor-bonus.amarelo { background: #ffec99; } .cor-bonus.laranja { background: #ffd8a8; } .cor-bonus.vermelho { background: #ffc9c9; }
+.chips .cor-bonus { opacity: .55; } .chips .cor-bonus.atual { opacity: 1; box-shadow: 2px 2px 0 var(--ink); }
+.cartao-diarias .bonus-grande .cor-bonus { font-size: 1.2rem; padding: 2px 14px; }
+.barra-bonus { position: relative; height: 18px; border: 2px solid var(--ink); border-radius: 999px; background: var(--soft); overflow: hidden; margin: 8px 0; }
+.barra-bonus b { display: block; height: 100%; }
+.barra-bonus b.verde { background: #69db7c; } .barra-bonus b.amarelo { background: #ffd43b; } .barra-bonus b.laranja { background: #ffa94d; } .barra-bonus b.vermelho { background: #ff8787; }
+.barra-bonus i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); opacity: .6; }
+.lista-diarias { margin: 6px 0 0; padding-left: 4px; list-style: none; }
+.lista-diarias li { margin: 3px 0; }

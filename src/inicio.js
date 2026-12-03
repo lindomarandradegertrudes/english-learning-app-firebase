@@ -30,6 +30,35 @@ function blocoTdas(ts) {
         : t.situacao === 'corrigida' ? 'Veja a correção' : t.aberta ? (t.ate ? 'aberta até ' + esc(t.ate) : 'aberta') + (t.situacao === 'enviada' ? ' · pode atualizar' : '') : t.situacao === 'enviada' ? 'aguardando correção' : 'o professor abre na aula'}</span></a>`).join('')}</div>`;
 }
 
+const EMOJI_COR = { verde: '🟢', amarelo: '🟡', laranja: '🟠', vermelho: '🔴' };
+const SIMB_DIARIA = { E: '✅', N: '❌', D: '➖', '': '⏳' };
+const num = (x) => String(x).replace('.', ',');
+
+/** Cartão das entregas diárias: cor/bônus do período, barra com as faixas e quanto falta para a próxima cor. */
+function cartaoDiarias(d) {
+  if (!d || !d.aulas.length) return '';
+  const r = d.resumo;
+  const p = d.periodo;
+  const datas = `${p.inicio.split('-').reverse().join('/')} a ${p.fim.split('-').reverse().join('/')}`;
+  const faixa = d.faixas.find((f) => f.cor === r.cor);
+  const marcas = d.faixas.filter((f) => f.minimo > 0 && f.minimo < 100).map((f) => `<i style="left:${f.minimo}%" title="${esc(f.rotulo)} ${f.minimo}%"></i>`).join('');
+  let dica = '';
+  if (r.percentual === null) dica = 'Ainda não há tarefas corrigidas neste período.';
+  else if (p.fechado) dica = '🔒 Período fechado. Este é o seu bônus final.';
+  else if (r.cor === 'verde') dica = '🌟 Perfeito! Continue entregando todas para manter o Verde.';
+  else if (r.proxima) dica = `Entregue as próximas <b>${r.proxima.faltam}</b> ${r.proxima.faltam === 1 ? 'tarefa' : 'tarefas'} seguidas para chegar ao ${EMOJI_COR[r.proxima.cor]} <b>${esc(r.proxima.rotulo)}</b> (+${num(r.proxima.bonus.toFixed(1))}).`;
+  return `<div class="panel caixa cartao-diarias">
+    <h2>📅 TAREFAS DIÁRIAS · <span class="serie-num">${esc(p.nome)}</span></h2>
+    <p class="pt">${datas}${p.fechado ? ' · 🔒 fechado' : ''}</p>
+    ${r.percentual === null ? '' : `<p class="bonus-grande"><span class="cor-bonus ${r.cor}">${EMOJI_COR[r.cor]} ${esc(faixa ? faixa.rotulo : r.cor)} · bônus +${num(r.bonus.toFixed(1))}</span></p>
+    <div class="barra-bonus"><b class="${r.cor}" style="width:${r.percentual}%"></b>${marcas}</div>
+    <p>Você entregou <b>${r.entregues}</b> de <b>${r.total}</b> (${num(r.percentual)}%).</p>`}
+    <p class="chips">${d.faixas.map((f) => `<span class="cor-bonus ${f.cor}${f.cor === r.cor ? ' atual' : ''}">${EMOJI_COR[f.cor]} ${f.minimo ? '≥ ' + f.minimo + '%' : 'abaixo'} = +${num(f.bonus.toFixed(1))}</span>`).join('')}</p>
+    ${dica ? `<p>${dica}</p>` : ''}
+    <details><summary>Ver cada aula</summary><ul class="lista-diarias">${d.aulas.map((a) => `<li>${SIMB_DIARIA[a.status]} <b>${a.data.split('-').reverse().join('/').slice(0, 5)}</b>${a.descricao ? ' · ' + esc(a.descricao) : ''}${a.status === 'D' ? ' <span class="pt">(dispensado)</span>' : a.status === '' ? ' <span class="pt">(ainda não marcado)</span>' : ''}</li>`).join('')}</ul></details>
+  </div>`;
+}
+
 /** Questionários que o aluno ainda precisa responder (aparecem antes das missões). */
 function atividades(qs, ts) {
   if (!qs || !qs.length) return blocoTdas(ts);
@@ -39,15 +68,15 @@ function atividades(qs, ts) {
       <span class="info">${q.total} questões${q.ate ? ' · aberto até ' + esc(q.ate) : ''}</span></a>`).join('')}</div>` + blocoTdas(ts);
 }
 
-function desenhar(r, qs, ts) {
+function desenhar(r, qs, ts, dia) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
   else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
   if (!r.casos.length) {
-    $('conteudo').innerHTML = atividades(qs, ts) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
+    $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
     return;
   }
   const series = [...new Set(r.casos.map((c) => c.serie))];
-  $('conteudo').innerHTML = atividades(qs, ts) + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}</h2>
+  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}</h2>
     <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => `
       <a class="panel missao" href="./caso.html?caso=${encodeURIComponent(c.id)}">
         ${selo(c)}<b>${esc(c.titulo)}</b>
@@ -62,8 +91,8 @@ function desenhar(r, qs, ts) {
   mostrarConta(u);
   $('conteudo').innerHTML = '<div class="carregando">LOADING…</div>';
   try {
-    const [r, qs, ts] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => [])]);
-    desenhar(r, qs, ts);
+    const [r, qs, ts, dia] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null)]);
+    desenhar(r, qs, ts, dia);
   } catch (e) {
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
   }
