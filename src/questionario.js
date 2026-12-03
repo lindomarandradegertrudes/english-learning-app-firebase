@@ -4,66 +4,12 @@
  */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
+import { iniciarMonitor, pararMonitor, saidasAtuais } from './saidas.js';
 
 const id = new URLSearchParams(location.search).get('id') || '';
 const LETRAS = ['A', 'B', 'C', 'D', 'E'];
 let quiz = null;
 let enviando = false;
-
-// ---------- Saídas da tela ----------
-// Um site não consegue bloquear outras abas: aqui só percebemos a saída, avisamos o aluno e registramos para o professor.
-// A contagem fica guardada no navegador para não zerar se o aluno recarregar. Saídas curtas (até 5 s) não contam;
-// recarregar ou fechar a página no meio sempre conta.
-const TOLERANCIA_SAIDA_MS = 5000;
-const monitor = { chave: '', dados: null, ausente: false, inicio: 0 };
-let temporizadorAviso;
-
-function gravarMonitor() {
-  if (!monitor.chave) return;
-  try { localStorage.setItem(monitor.chave, JSON.stringify(monitor.dados)); } catch (e) { /* sem armazenamento: só na memória */ }
-}
-function iniciarMonitor(chave) {
-  monitor.chave = 'saidas:' + chave;
-  try { monitor.dados = JSON.parse(localStorage.getItem(monitor.chave)) || null; } catch (e) { monitor.dados = null; }
-  monitor.dados = monitor.dados || { vezes: 0, ms: 0, desde: 0 };
-  if (monitor.dados.desde) registrarVolta(monitor.dados.desde, true);
-}
-function pararMonitor() {
-  try { localStorage.removeItem(monitor.chave); } catch (e) { /* ignora */ }
-  monitor.chave = '';
-}
-const saidasAtuais = () => (monitor.chave && monitor.dados ? { vezes: monitor.dados.vezes, segundos: Math.round(monitor.dados.ms / 1000) } : { vezes: 0, segundos: 0 });
-function saiu() {
-  if (!monitor.chave || monitor.ausente) return;
-  monitor.ausente = true;
-  monitor.inicio = Date.now();
-  monitor.dados.desde = monitor.inicio;
-  gravarMonitor();
-}
-function voltou() {
-  if (!monitor.chave || !monitor.ausente) return;
-  monitor.ausente = false;
-  registrarVolta(monitor.inicio, false);
-}
-function registrarVolta(desde, contaSempre) {
-  const duracao = Date.now() - desde;
-  monitor.dados.desde = 0;
-  if (contaSempre || duracao >= TOLERANCIA_SAIDA_MS) {
-    monitor.dados.vezes += 1;
-    monitor.dados.ms += duracao;
-    const a = $('aviso-saida');
-    if (a) {
-      a.textContent = `⚠️ Você saiu da tela do questionário (${monitor.dados.vezes} ${monitor.dados.vezes === 1 ? 'vez' : 'vezes'}). Isso fica registrado para o professor.`;
-      a.hidden = false;
-      clearTimeout(temporizadorAviso);
-      temporizadorAviso = setTimeout(() => { a.hidden = true; }, 7000);
-    }
-  }
-  gravarMonitor();
-}
-document.addEventListener('visibilitychange', () => (document.hidden ? saiu() : voltou()));
-window.addEventListener('blur', saiu);
-window.addEventListener('focus', voltou);
 
 // ---------- Tela ----------
 function marcadas() {
@@ -138,7 +84,7 @@ async function enviar(automatico) {
   try {
     const r = await chamar('alunoResponder', quiz.id, marcadas(), saidasAtuais(), automatico);
     clearInterval(relogio);
-    pararMonitor();
+    pararMonitor(true);
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>${r.teste ? 'RESULTADO DO TESTE' : 'ENVIADO!'}</h2>
       ${r.teste ? `<p>Acertos: <b>${r.pontuacao} de ${r.total}</b> (${String(r.percentual).replace('.', ',')}%).</p>
         <p class="pt">${r.acertos.map((a, i) => 'Q' + (i + 1) + (a ? ' ✔' : ' ✘')).join(' · ')}</p><p class="pt">Modo teste: nada foi gravado.</p>`
@@ -162,5 +108,5 @@ async function enviar(automatico) {
     return;
   }
   desenhar();
-  if (quiz.monitorar && !quiz.teste) iniciarMonitor('q:' + quiz.id);
+  if (quiz.monitorar && !quiz.teste) iniciarMonitor('q:' + quiz.id, () => $('aviso-saida'));
 })();

@@ -1,0 +1,253 @@
+/**
+ * TDA do aluno: proposta (situação, produto, tarefas, critérios), editor com formatação, link do Canva,
+ * rascunho salvo neste Chromebook (a cada tecla) e no servidor (no máximo 1 vez por minuto), tempo por turma,
+ * registro de saídas da tela, envio e, depois da correção, a rubrica com os níveis recebidos e o comentário.
+ * O professor abre qualquer TDA para ver como o aluno vê (nada é gravado).
+ */
+import { $, esc, exigirLogin, mostrarConta } from './comum.js';
+import { chamar } from './servidor.js';
+import { iniciarMonitor, pararMonitor, saidasAtuais, zerarSaidas, liberarSaidaParaLink } from './saidas.js';
+
+const id = new URLSearchParams(location.search).get('id') || '';
+const NIVEL = { 4: 'Nível 4', 3: 'Nível 3', 2: 'Nível 2', 1: 'Nível 1' };
+let t = null;
+
+const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const palavras = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
+
+/** O servidor já limpa o HTML; aqui limpamos de novo o que vem do rascunho deste navegador (tags e atributos permitidos). */
+function limparLocal(html) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = String(html || '');
+  tmp.querySelectorAll('script,style,iframe,object,embed,img,svg,a,link,meta').forEach((n) => n.remove());
+  tmp.querySelectorAll('*').forEach((n) => {
+    [...n.attributes].forEach((a) => { if (!['style', 'color', 'align'].includes(a.name)) n.removeAttribute(a.name); });
+  });
+  return tmp.innerHTML;
+}
+
+function conteudoEntrega(e) {
+  return e.formato === 'html' ? e.texto : esc(e.texto).replace(/\n/g, '<br>');
+}
+
+function proposta() {
+  return `<div class="panel caixa">
+    <h2>${esc(t.titulo)}</h2>
+    ${t.teste ? '<p class="aviso-pagina">Visão do professor: é assim que o aluno vê. Nada é gravado.</p>' : ''}
+    <h3 class="sub">🧩 Situação</h3><p class="quebra">${esc(t.situacao)}</p>
+    <h3 class="sub">🎯 Produto final</h3><p class="quebra">${esc(t.produto)}</p>
+    ${t.tarefas.length ? `<h3 class="sub">📋 Tarefas</h3><ol>${t.tarefas.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    ${t.criterios.length ? `<h3 class="sub">✅ Você será avaliado por</h3><ul>${t.criterios.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+  </div>`;
+}
+
+function correcaoHtml() {
+  const c = t.correcao;
+  return `<div class="panel caixa">
+    <h2>CORREÇÃO</h2>
+    <div class="resumo"><div><b>${String(c.percentual).replace('.', ',')}%</b><span>${c.pontuacao} de ${c.total} pontos</span></div></div>
+    <div class="table-wrap"><table class="tabela-prof rubrica">
+      <thead><tr><th>Critério</th><th>Seu nível</th></tr></thead>
+      <tbody>${t.rubrica.map((r, i) => {
+        const n = c.niveis[i];
+        return `<tr><td><b>${esc(r.criterio)}</b></td><td><span class="nivel n${n - 1}">${NIVEL[n] || '—'}</span><div class="pt">${esc(r['n' + n] || '')}</div></td></tr>`;
+      }).join('')}</tbody></table></div>
+    ${c.comentario ? `<h3 class="sub">💬 Comentário do professor</h3><p class="quebra">${esc(c.comentario)}</p>` : ''}
+  </div>`;
+}
+
+function entregaHtml(titulo) {
+  const e = t.entrega;
+  return `<div class="panel caixa"><h2>${titulo}</h2>
+    <p class="pt">${e.origem === 'papel' ? 'Entregue no papel (digitado pelo professor)' : 'Enviado em ' + esc(data(e.atualizado_em))}</p>
+    ${e.titulo ? `<h3 class="sub">${esc(e.titulo)}</h3>` : ''}
+    <div class="texto-entrega">${conteudoEntrega(e) || '<i>(sem texto)</i>'}</div>
+    ${e.link ? `<p>🔗 <a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.link)}</a></p>` : ''}
+  </div>`;
+}
+
+function formularioHtml() {
+  const barra = [['bold', '<b>B</b>', 'Negrito'], ['italic', '<i>I</i>', 'Itálico'], ['underline', '<u>U</u>', 'Sublinhado']]
+    .map(([c, r, tt]) => `<button type="button" data-cmd="${c}" title="${tt}">${r}</button>`).join('') + '<span class="sep"></span>' +
+    [['h2', '<strong>Título</strong>'], ['h3', 'Subtítulo'], ['p', 'Normal']].map(([b, r]) => `<button type="button" data-bloco="${b}">${r}</button>`).join('') + '<span class="sep"></span>' +
+    '<button type="button" data-cmd="insertUnorderedList" title="Lista com marcadores">• Lista</button><button type="button" data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button><span class="sep"></span>' +
+    '<button type="button" data-cmd="justifyLeft" title="Alinhar à esquerda">⇤</button><button type="button" data-cmd="justifyCenter" title="Centralizar">↔</button><button type="button" data-cmd="justifyRight" title="Alinhar à direita">⇥</button><span class="sep"></span>' +
+    ['#212529', '#1c7ed6', '#e03131', '#2f9e44', '#7048e8', '#f76707'].map((c) => `<button type="button" class="cor" data-cor="${c}" style="background:${c}" title="Cor"></button>`).join('');
+  return `<div class="panel caixa">
+    <h2>${t.entrega ? 'ATUALIZAR O TRABALHO' : 'SEU TRABALHO'}</h2>
+    ${t.entrega ? `<p class="aviso-pagina">✅ Você já enviou em ${esc(data(t.entrega.atualizado_em))}. Pode mudar e enviar de novo até o professor corrigir.</p>` : ''}
+    <p class="pt">${t.ate ? `⏱ Aberta até <b>${esc(t.ate)}</b>. Quando o tempo acaba, o trabalho fica salvo (não enviado) para a próxima aula.` : 'Aberta até o professor encerrar.'}
+      ${t.monitorar && !t.teste ? ' ⚠️ Sair para outras abas ou janelas fica registrado para o professor.' : ''}</p>
+    <p class="aviso-pagina erro aviso-saida" id="aviso-saida" hidden></p>
+    <label class="campo">Título do trabalho <input class="filtro largo" id="titulo-trab" maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <div class="editor-tda">
+      <div class="editor-barra" id="barra" role="toolbar" aria-label="Formatação do texto">${barra}</div>
+      <div id="editor" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texto do trabalho"
+        data-placeholder="Write your text here…" spellcheck="false" autocorrect="off" autocapitalize="off" data-gramm="false"></div>
+    </div>
+    <p class="linha-info pt"><span id="contagem">0 palavras</span><span id="rascunho-status"></span></p>
+    ${t.canva ? `<label class="campo">Link do trabalho (Canva, Google Docs…) <input class="filtro largo" id="link" type="url" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
+      <p class="linha-turma"><button class="btn alt" type="button" id="abrir-canva">🎨 Abrir o Canva</button><span class="pt" id="link-status">Use este botão para ir ao Canva e copiar o link do seu trabalho (Compartilhar › Copiar link).</span></p>` : ''}
+    <p class="linha-turma"><button class="btn" type="button" id="enviar">${t.entrega ? 'ENVIAR DE NOVO' : 'ENVIAR'}</button><span class="pt" id="relogio"></span></p>
+    <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
+  </div>`;
+}
+
+function desenhar(extraTopo) {
+  pararTudo();
+  let html = (extraTopo || '') + proposta();
+  if (t.correcao) html += correcaoHtml() + (t.entrega ? entregaHtml('SEU TRABALHO') : '');
+  else if (t.aberta) html += formularioHtml();
+  else if (t.entrega) html += `<div class="panel caixa"><p class="aviso-pagina">✅ Enviada. Aguarde a correção do professor.</p></div>` + entregaHtml('SEU TRABALHO');
+  else html += `<div class="panel caixa"><p>${t.comTempo ? '⏳ Esta TDA abre quando o professor liberar para a sua turma na aula.' : 'Esta TDA não está recebendo entregas agora.'}${t.rascunho ? ' O seu trabalho está salvo.' : ''}</p></div>`;
+  html += '<p><a class="btn alt" href="./">← VOLTAR</a></p>';
+  $('conteudo').innerHTML = html;
+  if (!t.correcao && t.aberta) prepararFormulario();
+}
+
+// ---------- Formulário: rascunho, servidor, relógio ----------
+let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '';
+const chaveLocal = () => 'rascunhoTda:' + t.id;
+function pararTudo() {
+  clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
+  temporizadorServidor = null;
+}
+const conteudo = () => ({
+  titulo: $('titulo-trab').value, texto: $('editor').innerText.trim() ? $('editor').innerHTML : '', link: $('link') ? $('link').value.trim() : '',
+});
+
+function salvarLocal() {
+  clearTimeout(temporizadorLocal);
+  temporizadorLocal = setTimeout(() => {
+    try { localStorage.setItem(chaveLocal(), JSON.stringify({ ...conteudo(), em: Date.now() })); $('rascunho-status').textContent = '💾 Salvo neste computador.'; } catch (e) { /* sem armazenamento */ }
+  }, 700);
+}
+async function salvarServidor() {
+  clearTimeout(temporizadorServidor);
+  temporizadorServidor = null;
+  if (!$('editor')) return;
+  const dados = conteudo();
+  const chave = JSON.stringify(dados);
+  if (chave === ultimoSalvo) return;
+  try {
+    const r = await chamar('alunoSalvarRascunhoTda', t.id, dados);
+    ultimoSalvo = chave;
+    $('rascunho-status').textContent = `💾 Salvo às ${r.salvo_em}${t.teste ? ' (teste: não gravado)' : ' (continua de qualquer Chromebook)'}.`;
+  } catch (e) {
+    if (/não está aberta|não está mais recebendo|já foi corrigida/.test(e.message)) { $('rascunho-status').textContent = '⚠️ ' + e.message; return; }
+    $('rascunho-status').textContent = '⚠️ Não deu para salvar no servidor agora: o texto está guardado neste computador e o app tenta de novo em 1 minuto.';
+    agendarServidor();
+  }
+}
+// No máximo 1 vez por minuto (neste computador salva a cada tecla).
+function agendarServidor() {
+  if (temporizadorServidor) return;
+  temporizadorServidor = setTimeout(() => { temporizadorServidor = null; salvarServidor(); }, 60000);
+}
+
+function comando(cmd, valor) {
+  $('editor').focus();
+  try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* navegador antigo */ }
+  document.execCommand(cmd, false, valor || null);
+  contar(); salvarLocal(); agendarServidor();
+}
+const contar = () => { const n = palavras($('editor').innerText); $('contagem').textContent = n + (n === 1 ? ' palavra' : ' palavras'); };
+
+function prepararFormulario() {
+  // Vale o mais recente entre o rascunho deste computador e o do servidor (de outro Chromebook); senão, a entrega já enviada.
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(chaveLocal())) || null; } catch (e) { local = null; }
+  let servidor = t.rascunho;
+  if (local && servidor) {
+    if ((local.em || 0) >= new Date(servidor.atualizado_em).getTime()) servidor = null; else local = null;
+  }
+  if (local && t.entrega && (local.em || 0) < new Date(t.entrega.atualizado_em).getTime()) local = null;
+  const base = local || servidor || (t.entrega ? { titulo: t.entrega.titulo, texto: conteudoEntrega(t.entrega), link: t.entrega.link } : null);
+  $('titulo-trab').value = base ? base.titulo || '' : '';
+  $('editor').innerHTML = base ? limparLocal(base.texto) : '';
+  if ($('link')) $('link').value = base ? base.link || '' : '';
+  $('rascunho-status').textContent = local ? '📝 Rascunho recuperado deste computador (ainda não enviado).'
+    : servidor ? `📝 Trabalho salvo recuperado (${data(servidor.atualizado_em)}). Ainda não enviado.` : '';
+  ultimoSalvo = JSON.stringify(conteudo());
+  contar();
+
+  $('barra').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('barra').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cmd) comando(b.dataset.cmd);
+    else if (b.dataset.bloco) comando('formatBlock', '<' + b.dataset.bloco + '>');
+    else if (b.dataset.cor) comando('foreColor', b.dataset.cor);
+  });
+  $('editor').addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* ignora */ } });
+  // Colar texto de fora não é permitido no título e no texto (o professor, testando, pode). O link pode ser colado.
+  const bloquear = (e) => {
+    if (t.teste) return;
+    e.preventDefault();
+    $('rascunho-status').textContent = '🚫 Aqui não dá para colar texto: escreva com as suas palavras.';
+  };
+  [$('editor'), $('titulo-trab')].forEach((el) => { el.addEventListener('paste', bloquear); el.addEventListener('drop', bloquear); });
+  $('editor').addEventListener('input', () => { contar(); salvarLocal(); agendarServidor(); });
+  $('titulo-trab').addEventListener('input', () => { salvarLocal(); agendarServidor(); });
+  if ($('link')) $('link').addEventListener('input', () => { salvarLocal(); agendarServidor(); });
+  if ($('abrir-canva')) {
+    $('abrir-canva').addEventListener('click', () => {
+      liberarSaidaParaLink();
+      $('link-status').textContent = '🎨 O Canva abriu em outra aba. Copie o link (Compartilhar › Copiar link) e volte para colar acima.';
+      window.open('https://www.canva.com/', '_blank', 'noopener');
+    });
+  }
+  $('enviar').addEventListener('click', enviar);
+
+  if (t.monitorar && !t.teste) {
+    iniciarMonitor('t:' + t.id, () => $('aviso-saida'), () => { if ($('link-status')) $('link-status').textContent = '✅ Agora cole o link do trabalho no campo acima.'; });
+  }
+  if (t.restanteMs != null) {
+    const fim = Date.now() + t.restanteMs;
+    const tick = async () => {
+      const falta = fim - Date.now();
+      if (falta <= 0) {
+        clearInterval(relogio);
+        await salvarServidor();
+        pararMonitor(false);
+        try { t = await chamar('alunoAbrirTda', id); } catch (e) { /* mostra o que tem */ t.aberta = false; }
+        desenhar('<div class="panel caixa aviso-tempo"><b>⏱ O tempo acabou.</b> Seu trabalho foi salvo (não enviado): você continua quando o professor abrir de novo.</div>');
+        return;
+      }
+      const min = Math.floor(falta / 60000), seg = Math.floor((falta % 60000) / 1000);
+      $('relogio').textContent = `⏱ faltam ${min}:${String(seg).padStart(2, '0')}`;
+    };
+    tick();
+    relogio = setInterval(tick, 1000);
+  }
+}
+
+async function enviar() {
+  const d = conteudo();
+  if (!d.texto && !d.link) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto ou cole o link do trabalho antes de enviar.'; return; }
+  if (!confirm(t.entrega ? 'Enviar de novo? A versão nova substitui a anterior.' : 'Enviar o trabalho para o professor?')) return;
+  $('enviar').disabled = true;
+  try {
+    const r = await chamar('alunoEnviarTda', t.id, { ...d, saidas: saidasAtuais() });
+    if (r.teste) { $('aviso').className = 'aviso-pagina'; $('aviso').textContent = 'Teste do professor: o envio funcionaria, mas nada foi gravado.'; $('enviar').disabled = false; return; }
+    try { localStorage.removeItem(chaveLocal()); } catch (e) { /* ignora */ }
+    zerarSaidas();
+    pararMonitor(true);
+    t = r;
+    desenhar('<div class="panel caixa aviso-ok"><b>✅ Trabalho enviado!</b> O professor vai corrigir e a correção aparece aqui.</div>');
+  } catch (e) {
+    $('enviar').disabled = false;
+    $('aviso').className = 'aviso-pagina erro';
+    $('aviso').textContent = e.message;
+  }
+}
+
+(async () => {
+  const u = await exigirLogin();
+  mostrarConta(u, ' · <a href="./">Início</a>');
+  try { t = await chamar('alunoAbrirTda', id); } catch (e) {
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./">VOLTAR</a></p></div>`;
+    return;
+  }
+  desenhar();
+})();

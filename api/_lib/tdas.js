@@ -1,0 +1,326 @@
+/**
+ * TDAs (Tarefas de Desempenho Autêntico): o aluno escreve o trabalho (texto formatado + link do Canva), com rascunho
+ * salvo no servidor; o professor corrige pela rubrica de 4 níveis e o aluno vê a correção.
+ * A nota vai para "respostas" e entra na média do nível com o mesmo peso de um questionário (igual ao app atual).
+ * Nesta versão: só individual (TDA em grupo volta com os grupos) e sem anexos (o aluno cola o link do trabalho).
+ *
+ * A TDA mora em questionarios/{id} com tipo "tda" e tdaJson (abrir, encerrar e excluir são os mesmos dos questionários).
+ *   entregas/{tda~email}  { tdaId, email, turma, titulo, texto, formato ('html'|'texto'), link, origem ('online'|'papel'), saidas, enviadoEm, atualizadoEm }
+ *   rascunhos/{tda~email} { tdaId, email, titulo, texto, link, atualizadoEm }
+ *   respostas/{tda~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson: { rubrica, comentario }, origem: 'tda', respondidoEm }
+ */
+import { db, erro } from './base.js';
+import { SERIES } from './regras.js';
+import {
+  lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido,
+  TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
+} from './questionarios.js';
+import { limparHtml, textoPuro, MAX_HTML } from './html.js';
+
+function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
+const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
+
+// ---------- Validação e importação ----------
+
+export function validarTda(t) {
+  t = t || {};
+  const texto = (v) => String(v == null ? '' : v).trim();
+  const lista = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map(texto).filter(Boolean);
+  const tda = {
+    modo: 'individual',
+    situacao: texto(t.situacao), produto: texto(t.produto), tarefas: lista(t.tarefas), criterios: lista(t.criterios),
+    canva: t.canva !== false,
+    // Guardados para a correção com IA (etapa 4): mostrar a versão corrigida e orientações do professor.
+    mostrarCorrigida: t.mostrarCorrigida === true, obsIa: texto(t.obsIa).slice(0, 2000),
+    rubrica: (Array.isArray(t.rubrica) ? t.rubrica : []).map((r) => ({
+      criterio: texto(r && r.criterio), n4: texto(r && r.n4), n3: texto(r && r.n3), n2: texto(r && r.n2), n1: texto(r && r.n1), soProfessor: !!(r && r.soProfessor === true),
+    })).filter((r) => r.criterio),
+  };
+  if (!tda.situacao) throw erro('Preencha a situação-problema da TDA.');
+  if (!tda.produto) throw erro('Preencha o produto final da TDA.');
+  if (!tda.rubrica.length) throw erro('A TDA precisa de pelo menos um critério na rubrica.');
+  tda.rubrica.forEach((r, i) => {
+    if (!r.n4 || !r.n3 || !r.n2 || !r.n1) throw erro(`Rubrica, critério ${i + 1} ("${r.criterio}"): descreva os 4 níveis.`);
+  });
+  return tda;
+}
+
+/** Chamada pela importação dos questionários. Só a TDA da entrega final (a última) de cada série/mês entra, como no app atual. */
+export async function importarTdas(itens) {
+  const avisos = [];
+  const ultima = {};
+  itens.forEach((t) => { ultima[t.serie + '|' + (t.mes || '')] = t; });
+  const escolhidas = itens.filter((t) => ultima[t.serie + '|' + (t.mes || '')] === t);
+  if (escolhidas.length < itens.length) avisos.push(`${itens.length - escolhidas.length} TDA(s) de etapa intermediária não entraram: só a TDA final de cada série/mês vai para o app.`);
+  const col = db().collection('questionarios');
+  const agora = new Date();
+  let importadas = 0;
+  for (const [i, t] of escolhidas.entries()) {
+    const n = `TDA ${i + 1}${t.titulo ? ' ("' + t.titulo + '")' : ''}: `;
+    if (!SERIES.includes(t.serie)) throw erro(n + 'informe a "serie" (6º, 7º, 8º ou 9º).');
+    let tda;
+    try { tda = validarTda(t); } catch (e) { throw erro(n + e.message); }
+    if (t.modo === 'grupo') avisos.push(`"${t.titulo || 'TDA'}": era em grupo e entrou como individual (o grupo volta com a etapa dos grupos).`);
+    const id = t.id ? String(t.id).replace(/[^\w-]/g, '-').slice(0, 80) : '';
+    const ref = id ? col.doc(id) : col.doc();
+    const atual = await ref.get();
+    if (atual.exists) {
+      const a = atual.data();
+      const textos = (rub) => JSON.stringify((rub || []).map((r) => [r.criterio, r.n4, r.n3, r.n2, r.n1]));
+      const tem = await db().collection('respostas').where('questionarioId', '==', ref.id).limit(1).get();
+      let antiga = null;
+      try { antiga = JSON.parse(a.tdaJson || 'null'); } catch (e) { /* ignora */ }
+      if (!tem.empty && antiga && textos(antiga.rubrica) !== textos(tda.rubrica)) {
+        avisos.push(`"${t.titulo || 'TDA'}": já tem correções, então a rubrica antiga foi mantida.`);
+        tda.rubrica = antiga.rubrica;
+      }
+    }
+    await ref.set({
+      id: ref.id, tipo: 'tda', serie: t.serie, mes: /^\d{4}-\d{2}$/.test(t.mes) ? t.mes : new Date().toISOString().slice(0, 7),
+      titulo: String(t.titulo || 'TDA importada').trim().slice(0, 200), conteudo: String(t.conteudo || '').slice(0, 4000),
+      tdaJson: JSON.stringify(tda), questoesJson: '[]', total: 0, monitorar: t.monitorar !== false, tempo: tempoValido(t.tempo, TEMPO_PADRAO_MIN),
+      ...(atual.exists ? { atualizadoEm: agora } : { status: 'rascunho', aberturas: {}, criadoEm: agora, atualizadoEm: agora }),
+    }, { merge: true });
+    importadas++;
+  }
+  return { importadas, avisos };
+}
+
+async function lerTda(id) {
+  const r = await lerQuestionario(id);
+  if (r.q.tipo !== 'tda' || !r.q.tda) throw erro('Esta atividade não é uma TDA.');
+  return r;
+}
+
+// ---------- Aluno ----------
+
+function correcaoDe(r) {
+  if (!r) return null;
+  let d = {};
+  try { d = JSON.parse(r.detalheJson || '{}'); } catch (e) { /* sem detalhe */ }
+  return { pontuacao: r.pontuacao, total: r.total, percentual: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '', respondido_em: quando(r.respondidoEm) };
+}
+
+function entregaPublica(e, comSaidas) {
+  if (!e) return null;
+  const pub = {
+    titulo: e.titulo || '', texto: e.formato === 'html' ? limparHtml(e.texto) : String(e.texto || ''), formato: e.formato || 'html',
+    link: e.link || '', origem: e.origem || 'online', enviado_em: quando(e.enviadoEm), atualizado_em: quando(e.atualizadoEm),
+  };
+  if (comSaidas) pub.saidas = e.saidas || { vezes: 0, segundos: 0 };
+  return pub;
+}
+
+/** TDAs da série do aluno: abertas agora, aguardando abrir (com tempo) ou já enviadas/corrigidas. */
+export async function alunoListarTdas(eu) {
+  if (eu.professor) return [];
+  const [qs, minhasEntregas, minhasNotas] = await Promise.all([
+    db().collection('questionarios').where('tipo', '==', 'tda').where('serie', '==', eu.serie).get(),
+    db().collection('entregas').where('email', '==', eu.email).select('tdaId').get(),
+    db().collection('respostas').where('email', '==', eu.email).select('questionarioId', 'percentual').get(),
+  ]);
+  const enviadas = new Set(minhasEntregas.docs.map((d) => d.data().tdaId));
+  const notas = {};
+  minhasNotas.docs.forEach((d) => { notas[d.data().questionarioId] = d.data().percentual; });
+  return qs.docs.map((d) => d.data()).filter((q) => q.status !== 'rascunho').map((q) => {
+    const ab = disponivel({ status: q.status, tempo: Number(q.tempo) || 0, aberturas: q.aberturas || {} }, eu.turma);
+    const situacao = notas[q.id] !== undefined ? 'corrigida' : enviadas.has(q.id) ? 'enviada' : 'pendente';
+    return {
+      id: q.id, titulo: q.titulo, mes: q.mes, aberta: !!ab, ate: ab ? ab.ate : '', situacao, nota: situacao === 'corrigida' ? notas[q.id] : null,
+      aguardando: !ab && q.status === 'aberto' && Number(q.tempo) > 0,
+    };
+  }).filter((t) => t.aberta || t.aguardando || t.situacao !== 'pendente').sort((a, b) => b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo));
+}
+
+export async function alunoAbrirTda(eu, id) {
+  const { q } = await lerTda(id);
+  if (!eu.professor && (q.serie !== eu.serie || q.status === 'rascunho')) throw erro('Esta TDA não está disponível para você.');
+  const chave = idResposta(q.id, eu.email);
+  const [ent, rasc, nota] = await Promise.all([
+    db().collection('entregas').doc(chave).get(),
+    db().collection('rascunhos').doc(chave).get(),
+    db().collection('respostas').doc(chave).get(),
+  ]);
+  const ab = eu.professor ? { restanteMs: null, ate: '' } : disponivel(q, eu.turma);
+  const correcao = nota.exists ? correcaoDe(nota.data()) : null;
+  const r = rasc.exists ? rasc.data() : null;
+  return {
+    id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
+    restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva,
+    situacao: q.tda.situacao, produto: q.tda.produto, tarefas: q.tda.tarefas, criterios: q.tda.criterios,
+    // A rubrica só aparece para o aluno depois da correção, junto com os níveis que ele recebeu.
+    rubrica: correcao ? q.tda.rubrica.map((x) => ({ criterio: x.criterio, n4: x.n4, n3: x.n3, n2: x.n2, n1: x.n1 })) : null,
+    correcao,
+    entrega: entregaPublica(ent.exists ? ent.data() : null),
+    rascunho: r && (r.titulo || r.texto || r.link) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), link: r.link || '', atualizado_em: quando(r.atualizadoEm) } : null,
+  };
+}
+
+/** Confere se o aluno ainda pode mexer na TDA (aberta, não corrigida). Devolve { q }. */
+async function podeEditar(eu, id) {
+  const { q } = await lerTda(id);
+  if (q.serie !== eu.serie) throw erro('Esta TDA não é da sua série.');
+  if (q.status !== 'aberto') throw erro('Esta TDA não está mais recebendo entregas.');
+  if (!disponivel(q, eu.turma, TOLERANCIA_ENVIO_MS)) throw erro('A TDA não está aberta agora: o seu trabalho continua salvo para a próxima aula.');
+  if ((await db().collection('respostas').doc(idResposta(q.id, eu.email)).get()).exists) throw erro('Esta TDA já foi corrigida pelo professor e não pode mais ser alterada.');
+  return { q };
+}
+
+function lerDados(q, dados) {
+  dados = dados || {};
+  const texto = limparHtml(dados.texto);
+  if (texto.length > MAX_HTML) throw erro('O texto ficou muito longo. Divida em partes.');
+  const link = q.tda.canva ? String(dados.link || '').trim().slice(0, 2000) : '';
+  if (link && !/^https?:\/\/\S+$/i.test(link)) throw erro('O link precisa começar com http:// ou https://');
+  return { titulo: String(dados.titulo || '').replace(/\s+/g, ' ').trim().slice(0, 200), texto: textoPuro(texto) ? texto : '', link };
+}
+
+/** Salva o trabalho em andamento no servidor (o aluno continua de qualquer Chromebook). */
+export async function alunoSalvarRascunhoTda(eu, id, dados) {
+  if (eu.professor) return { teste: true, salvo_em: horaMin(Date.now()) };
+  const { q } = await podeEditar(eu, id);
+  const d = lerDados(q, dados);
+  await db().collection('rascunhos').doc(idResposta(q.id, eu.email)).set({ tdaId: q.id, email: eu.email, ...d, atualizadoEm: new Date() });
+  return { salvo_em: horaMin(Date.now()) };
+}
+
+/** Envia (ou reenvia, enquanto não for corrigida). */
+export async function alunoEnviarTda(eu, id, dados) {
+  if (eu.professor) return { teste: true };
+  const { q } = await podeEditar(eu, id);
+  const d = lerDados(q, dados);
+  if (!d.texto && !d.link) throw erro('Escreva sua resposta ou cole o link do trabalho.');
+  const chave = idResposta(q.id, eu.email);
+  const ref = db().collection('entregas').doc(chave);
+  const atual = await ref.get();
+  // Saídas da tela: soma o que veio agora ao que já estava registrado.
+  const antes = atual.exists && atual.data().saidas ? atual.data().saidas : { vezes: 0, segundos: 0 };
+  const novas = normalizarSaidas(q.monitorar ? dados && dados.saidas : null);
+  const agora = new Date();
+  await ref.set({
+    tdaId: q.id, email: eu.email, turma: eu.turma, ...d, formato: 'html', origem: 'online',
+    saidas: { vezes: antes.vezes + novas.vezes, segundos: antes.segundos + novas.segundos },
+    enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
+  });
+  await db().collection('rascunhos').doc(chave).delete();
+  return alunoAbrirTda(eu, id);
+}
+
+// ---------- Professor ----------
+
+export async function profListarTdas(eu) {
+  exigirProfessor(eu);
+  const [qs, entregas, notas, turmas] = await Promise.all([
+    db().collection('questionarios').where('tipo', '==', 'tda').get(),
+    db().collection('entregas').select('tdaId').get(),
+    db().collection('respostas').where('origem', '==', 'tda').select('questionarioId').get(),
+    turmasPorSerie(),
+  ]);
+  const conta = (snap, campo) => {
+    const m = {};
+    snap.docs.forEach((d) => { const k = d.data()[campo]; m[k] = (m[k] || 0) + 1; });
+    return m;
+  };
+  const nEnt = conta(entregas, 'tdaId');
+  const nCor = conta(notas, 'questionarioId');
+  const agora = Date.now();
+  return qs.docs.map((d) => d.data()).map((q) => {
+    const tempo = Number(q.tempo) || 0;
+    const aberturas = q.aberturas || {};
+    return {
+      id: q.id, tipo: 'tda', serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status || 'rascunho', monitorar: q.monitorar !== false, tempo,
+      entregas: nEnt[q.id] || 0, corrigidas: nCor[q.id] || 0,
+      turmas: (turmas[q.serie] || []).map((t) => {
+        const ate = Number(aberturas[t]) || 0;
+        const aberta = q.status === 'aberto' && (tempo ? ate > agora : true);
+        return { turma: t, aberta, ate: aberta && tempo ? horaMin(ate) : '' };
+      }),
+    };
+  }).sort((a, b) => b.mes.localeCompare(a.mes) || a.serie.localeCompare(b.serie) || a.titulo.localeCompare(b.titulo));
+}
+
+/** Alunos da série com a entrega (só um trecho; o texto inteiro vem em profEntregaTda) e a correção de cada um. */
+export async function profResultadosTda(eu, id) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  const [alunosSnap, ents, notas] = await Promise.all([
+    db().collection('alunos').where('serie', '==', q.serie).get(),
+    db().collection('entregas').where('tdaId', '==', q.id).get(),
+    db().collection('respostas').where('questionarioId', '==', q.id).get(),
+  ]);
+  const ent = {};
+  ents.docs.forEach((d) => { ent[d.data().email] = d.data(); });
+  const nota = {};
+  notas.docs.forEach((d) => { nota[d.data().email] = d.data(); });
+  const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
+    const e = ent[a.email];
+    const puro = e ? (e.formato === 'html' ? textoPuro(e.texto) : String(e.texto || '')) : '';
+    return {
+      email: a.email, nome: a.nome, turma: a.turma,
+      entrega: e ? { titulo: e.titulo || '', link: e.link || '', origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
+        saidas: e.saidas || null, enviado_em: quando(e.enviadoEm), atualizado_em: quando(e.atualizadoEm) } : null,
+      correcao: nota[a.email] ? correcaoDe(nota[a.email]) : null,
+    };
+  });
+  return {
+    tda: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, status: q.status, tempo: q.tempo, ...q.tda },
+    turmas: [...new Set(alunos.map((a) => a.turma))].sort(), alunos,
+  };
+}
+
+/** Texto completo de uma entrega (ao abrir a correção). */
+export async function profEntregaTda(eu, id, email) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  const s = await db().collection('entregas').doc(idResposta(q.id, String(email || '').toLowerCase())).get();
+  if (!s.exists) throw erro('Entrega não encontrada. Clique em ↻ para atualizar.');
+  return entregaPublica(s.data(), true);
+}
+
+async function alunoDaSerie(q, email) {
+  email = String(email || '').toLowerCase();
+  const s = await db().collection('alunos').doc(email).get();
+  if (!s.exists || s.data().serie !== q.serie) throw erro(`Este aluno não é do ${q.serie} ano. Recarregue a página.`);
+  return s.data();
+}
+
+/** Grava a correção: um nível (1 a 4) por critério e um comentário. Nota = soma ÷ (4 × critérios). */
+export async function profCorrigirTda(eu, id, email, niveis, comentario) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  const n = q.tda.rubrica.length;
+  const lv = (Array.isArray(niveis) ? niveis : []).map(Number);
+  if (lv.length !== n || lv.some((v) => ![1, 2, 3, 4].includes(v))) throw erro(`Marque um nível em todos os ${n} critérios.`);
+  const a = await alunoDaSerie(q, email);
+  const soma = lv.reduce((s, v) => s + v, 0);
+  await db().collection('respostas').doc(idResposta(q.id, a.email)).set({
+    questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n, percentual: pct(soma, 4 * n),
+    detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000) }), origem: 'tda', respondidoEm: new Date(),
+  });
+  return profResultadosTda(eu, id);
+}
+
+/** Apaga a correção: o aluno volta a poder mexer na entrega (se a TDA estiver aberta) e a nota sai da média. */
+export async function profApagarCorrecaoTda(eu, id, email) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  await db().collection('respostas').doc(idResposta(q.id, String(email || '').toLowerCase())).delete();
+  return profResultadosTda(eu, id);
+}
+
+/** Entrega no papel: o professor digita o texto do aluno para corrigir no app. Substitui a entrega online, se houver. */
+export async function profEntregaPapel(eu, id, email, titulo, texto) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  const a = await alunoDaSerie(q, email);
+  const t = String(texto || '').replace(/\r\n/g, '\n').trim().slice(0, 20000);
+  if (!t) throw erro('Digite o texto da entrega.');
+  const ref = db().collection('entregas').doc(idResposta(q.id, a.email));
+  const atual = await ref.get();
+  const agora = new Date();
+  await ref.set({
+    tdaId: q.id, email: a.email, turma: a.turma, titulo: String(titulo || '').trim().slice(0, 200), texto: t, formato: 'texto', link: '',
+    origem: 'papel', saidas: null, enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
+  });
+  return profResultadosTda(eu, id);
+}

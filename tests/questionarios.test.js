@@ -23,12 +23,12 @@ test('questionários', async (t) => {
     await db().collection('alunos').doc(a.email).set({ email: a.email, nome: a.email.slice(3, 6) + ' Teste', turma: a.turma, serie: a.serie });
   }
 
-  await t.test('importar: valida, pula TDAs com aviso e entra como rascunho', async () => {
+  await t.test('importar: valida e entra como rascunho', async () => {
     assert.match(await falha(quest.profImportarQuestionarios(prof, '{ x')), /JSON válido/);
     assert.match(await falha(quest.profImportarQuestionarios(prof, JSON.stringify({ ...QUEST, questoes: [{ enunciado: 'x', alternativas: ['a'], correta: 0 }] }))), /Questão 1: use de 2 a 5/);
-    const r = await quest.profImportarQuestionarios(prof, JSON.stringify([QUEST, { tipo: 'tda', serie: '8º', rubrica: [] }]));
+    assert.match(await falha(quest.profImportarQuestionarios(prof, JSON.stringify([QUEST, { tipo: 'tda', serie: '8º', rubrica: [] }]))), /situação-problema/);
+    const r = await quest.profImportarQuestionarios(prof, JSON.stringify([QUEST]));
     assert.equal(r.importados, 1);
-    assert.match(r.avisos.join(' '), /TDA/);
     const q = r.questionarios.find((x) => x.id === 'q-teste-1');
     assert.equal(q.status, 'rascunho');
     assert.equal(q.tempo, 60);

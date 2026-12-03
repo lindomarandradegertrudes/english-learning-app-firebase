@@ -26,7 +26,7 @@ textarea.json { width: 100%; min-height: 180px; font-family: ui-monospace, Conso
 .situacao.aberto { color: var(--go); }
 .aviso-pagina { font-family: var(--font-body); font-weight: 700; margin: 10px 0 0; }
 .aviso-pagina.erro { color: var(--pop); }
-.abas-prof { display: flex; gap: 10px; margin-bottom: 18px; }
+.abas-prof { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .abas-prof .btn { font-size: 1.3rem; }
 select.filtro { font: inherit; font-family: var(--font-body); border: var(--line); border-radius: 4px; padding: 4px 8px; background: var(--panel); }
 .aviso-pagina ul { margin: 6px 0 0; padding-left: 22px; font-weight: 400; }
@@ -74,3 +74,33 @@ details.ia summary { cursor: pointer; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-style: normal; letter-spacing: .05em; }
 .erro-texto { color: var(--pop); font-weight: 700; }
 input.lancar { font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+/* TDA do aluno */
+h3.sub { font-family: var(--font-body); font-weight: 700; font-size: 1.05rem; letter-spacing: 0; margin: 14px 0 4px; }
+.quebra { white-space: pre-wrap; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-weight: 700; margin: 10px 0; }
+input.largo { width: 100%; font-weight: 400; }
+.editor-tda { border: var(--line); border-radius: 4px; background: var(--panel); }
+.editor-barra { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 2px solid var(--soft); background: var(--soft); }
+.editor-barra button { border: 2px solid var(--ink); background: var(--panel); border-radius: 4px; padding: 0 8px; min-width: 30px; cursor: pointer; font-family: var(--font-body); }
+.editor-barra button.cor { width: 24px; min-width: 24px; height: 24px; border-radius: 50%; padding: 0; }
+.editor-barra .sep { width: 1px; background: var(--muted); margin: 2px 4px; }
+.editor-area { min-height: 260px; padding: 12px; font-family: var(--font-body); outline: none; }
+.editor-area:empty::before { content: attr(data-placeholder); color: var(--muted); }
+.editor-area h2, .texto-entrega h2 { font-family: var(--font-body); font-weight: 700; font-size: 1.4rem; letter-spacing: 0; margin: 8px 0; }
+.editor-area h3, .texto-entrega h3 { font-family: var(--font-body); font-weight: 700; font-size: 1.15rem; letter-spacing: 0; margin: 6px 0; }
+.linha-info { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.texto-entrega { border: 2px solid var(--soft); border-radius: 4px; padding: 10px 14px; background: #FCFCFC; }
+.aviso-tempo { background: #FFF3BF; padding: 12px 16px; }
+.aviso-ok { background: #D3F9D8; padding: 12px 16px; }
+.lista-ativ .ativ.tda { background: #E7F5FF; }
+/* Correção da TDA */
+.corrigir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .corrigir { grid-template-columns: 1fr; } }
+.criterio { border: 2px solid var(--ink); border-radius: 4px; margin: 0 0 10px; padding: 6px 10px; background: var(--panel); }
+.criterio legend { font-weight: 700; padding: 0 4px; }
+.nivel-op { display: flex; gap: 8px; align-items: flex-start; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: .92rem; }
+.nivel-op:hover { background: var(--soft); }
+.nivel-op input { margin-top: 4px; }
+.nivel-op:has(input:checked) { background: #D3F9D8; }
+td.trecho { max-width: 340px; }
+.carregando-mini { color: var(--muted); font-style: italic; }

@@ -14,16 +14,16 @@ export const NIVEIS = ['Iniciante', 'Básico', 'Intermediário', 'Avançado'];
 const LETRAS = ['A', 'B', 'C', 'D', 'E'];
 const DIFICULDADES = ['facil', 'media', 'dificil'];
 const STATUS_Q = ['rascunho', 'aberto', 'encerrado'];
-const TEMPO_PADRAO_MIN = 60;
+export const TEMPO_PADRAO_MIN = 60;
 const TEMPO_MAXIMO_MIN = 600;
 // Envio que chega logo depois do fim (internet lenta, envio automático) ainda vale.
-const TOLERANCIA_ENVIO_MS = 2 * 60 * 1000;
+export const TOLERANCIA_ENVIO_MS = 2 * 60 * 1000;
 const FAIXAS_PADRAO = { faixaBasico: 40, faixaIntermediario: 60, faixaAvancado: 80 };
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
-const idResposta = (qid, email) => qid + '~' + email;
-const pct = (p, t) => (t ? Math.round((p / t) * 1000) / 10 : 0);
-const horaMin = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+export const idResposta = (qid, email) => qid + '~' + email;
+export const pct = (p, t) => (t ? Math.round((p / t) * 1000) / 10 : 0);
+export const horaMin = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 
 // ---------- Leitura e validação ----------
 
@@ -33,10 +33,11 @@ function doDoc(d) {
   return {
     id: d.id, tipo: d.tipo, serie: d.serie, mes: d.mes || '', titulo: d.titulo, conteudo: d.conteudo || '', status: d.status || 'rascunho',
     monitorar: d.monitorar !== false, tempo: Number(d.tempo) || 0, aberturas: d.aberturas || {}, questoes,
+    tda: d.tipo === 'tda' ? (() => { try { return JSON.parse(d.tdaJson || 'null'); } catch (e) { return null; } })() : null,
   };
 }
 
-async function lerQuestionario(id, tx) {
+export async function lerQuestionario(id, tx) {
   id = String(id || '');
   if (!/^[\w-]+$/.test(id)) throw erro('Questionário não encontrado.');
   const ref = db().collection('questionarios').doc(id);
@@ -71,7 +72,7 @@ export function corrigir(questoes, marcadas) {
   return { pontuacao, total: questoes.length, percentual: pct(pontuacao, questoes.length), detalhe: { marcadas, acertos } };
 }
 
-const tempoValido = (v, padrao) => (v == null || v === '' ? padrao : Math.min(Math.max(Math.round(Number(v)) || 0, 0), TEMPO_MAXIMO_MIN));
+export const tempoValido = (v, padrao) => (v == null || v === '' ? padrao : Math.min(Math.max(Math.round(Number(v)) || 0, 0), TEMPO_MAXIMO_MIN));
 
 // ---------- Níveis ----------
 
@@ -123,7 +124,7 @@ export async function profSalvarFaixas(eu, f) {
 // ---------- Aluno ----------
 
 /** O questionário está disponível para a turma agora? Devolve { restanteMs, ate } ou null. */
-function disponivel(q, turma, tolerancia) {
+export function disponivel(q, turma, tolerancia) {
   if (q.status !== 'aberto') return null;
   if (!q.tempo) return { restanteMs: null, ate: '' };
   const ate = Number(q.aberturas[turma]) || 0;
@@ -139,7 +140,7 @@ export async function alunoListarQuestionarios(eu) {
     db().collection('respostas').where('email', '==', eu.email).select('questionarioId').get(),
   ]);
   const feitos = new Set(minhas.docs.map((d) => d.data().questionarioId));
-  return qs.docs.map((d) => doDoc(d.data())).filter((q) => !feitos.has(q.id)).map((q) => {
+  return qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda' && !feitos.has(q.id)).map((q) => {
     const a = disponivel(q, eu.turma);
     return a && { id: q.id, titulo: q.titulo, tipo: q.tipo, total: q.questoes.length, restanteMs: a.restanteMs, ate: a.ate };
   }).filter(Boolean);
@@ -148,6 +149,7 @@ export async function alunoListarQuestionarios(eu) {
 /** Entrega as questões SEM o gabarito. O professor abre qualquer um para conferir (modo teste, nada é gravado). */
 export async function alunoAbrirQuestionario(eu, id) {
   const { q } = await lerQuestionario(id);
+  if (q.tipo === 'tda') throw erro('Esta atividade é uma TDA.');
   let a = { restanteMs: null, ate: '' };
   if (!eu.professor) {
     a = q.serie === eu.serie ? disponivel(q, eu.turma) : null;
@@ -160,7 +162,7 @@ export async function alunoAbrirQuestionario(eu, id) {
   };
 }
 
-const normalizarSaidas = (s) => {
+export const normalizarSaidas = (s) => {
   const n = (v, max) => Math.min(Math.max(Math.floor(Number(v) || 0), 0), max);
   return { vezes: n(s && s.vezes, 1000), segundos: n(s && s.segundos, 24 * 3600) };
 };
@@ -168,6 +170,7 @@ const normalizarSaidas = (s) => {
 /** automatico: envio feito pelo app quando o tempo acabou (questões em branco contam como erro). */
 export async function alunoResponder(eu, id, marcadas, saidas, automatico) {
   const { q } = await lerQuestionario(id);
+  if (q.tipo === 'tda') throw erro('Esta atividade é uma TDA.');
   if (!Array.isArray(marcadas) || marcadas.length !== q.questoes.length) throw erro('Responda todas as questões.');
   const norm = marcadas.map((m, i) => {
     const n = Number(m);
@@ -192,7 +195,7 @@ export async function alunoResponder(eu, id, marcadas, saidas, automatico) {
 
 // ---------- Professor ----------
 
-async function turmasPorSerie() {
+export async function turmasPorSerie() {
   const s = await db().collection('alunos').select('turma', 'serie').get();
   const res = {};
   s.docs.forEach((d) => {
@@ -214,7 +217,7 @@ export async function profListarQuestionarios(eu) {
   const serieDe = {};
   alunos.docs.forEach((d) => { serieDe[d.id] = d.data().serie; });
   const agora = Date.now();
-  return qs.docs.map((d) => doDoc(d.data())).map((q) => ({
+  return qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda').map((q) => ({
     id: q.id, tipo: q.tipo, serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status, monitorar: q.monitorar, tempo: q.tempo,
     total: q.questoes.length,
     // Só alunos da lista hoje e da série do questionário.
@@ -230,7 +233,7 @@ export async function profListarQuestionarios(eu) {
 /**
  * Importa um questionário ou uma lista (JSON do planejamento). Cada um entra como rascunho.
  * Mesmo id: substitui, mas só enquanto não houver respostas (aí as questões não podem mudar).
- * TDAs (com "rubrica" ou { tdas: [...] }) ficam para a etapa 3b: são puladas com aviso.
+ * TDAs (com "rubrica" ou { tdas: [...] }) vão para importarTdas (tdas.js).
  */
 export async function profImportarQuestionarios(eu, texto) {
   exigirProfessor(eu);
@@ -238,14 +241,20 @@ export async function profImportarQuestionarios(eu, texto) {
   try { dados = typeof texto === 'string' ? JSON.parse(texto) : texto; } catch (e) { throw erro('O texto colado não é um JSON válido: ' + e.message); }
   let lista = Array.isArray(dados) ? dados : [dados];
   const avisos = [];
+  // Formato do planejamento: { serie, mes, tdas: [...] }.
   if (!Array.isArray(dados) && dados && Array.isArray(dados.tdas)) {
-    avisos.push(`${dados.tdas.length} TDA(s) pulada(s): as TDAs entram na próxima parte (3b).`);
-    lista = [];
+    lista = dados.tdas.map((t) => ({ serie: dados.serie, mes: dados.mes, modo: dados.modo, ...t, tipo: 'tda' }));
   }
   const ehTda = (q) => q && (q.tipo === 'tda' || Array.isArray(q.rubrica));
-  const tdas = lista.filter(ehTda).length;
-  if (tdas) avisos.push(`${tdas} TDA(s) pulada(s): as TDAs entram na próxima parte (3b).`);
+  const tdas = lista.filter(ehTda);
   lista = lista.filter((q) => !ehTda(q));
+  let tdasImportadas = 0;
+  if (tdas.length) {
+    const { importarTdas } = await import('./tdas.js');
+    const r = await importarTdas(tdas);
+    tdasImportadas = r.importadas;
+    avisos.push(...r.avisos);
+  }
   const validos = lista.map((q, i) => {
     const n = 'Item ' + (i + 1) + ': ';
     if (!q || typeof q !== 'object') throw erro(n + 'vazio.');
@@ -261,7 +270,7 @@ export async function profImportarQuestionarios(eu, texto) {
       questoes, monitorar: q.monitorar !== false, tempo: tempoValido(q.tempo, TEMPO_PADRAO_MIN),
     };
   });
-  if (!validos.length && !avisos.length) throw erro('Nenhum questionário no JSON.');
+  if (!validos.length && !tdas.length) throw erro('Nenhum questionário ou TDA no JSON.');
   const col = db().collection('questionarios');
   const agora = new Date();
   for (const q of validos) {
@@ -281,16 +290,25 @@ export async function profImportarQuestionarios(eu, texto) {
       ...(atual.exists ? { atualizadoEm: agora } : { status: 'rascunho', aberturas: {}, criadoEm: agora, atualizadoEm: agora }),
     }, { merge: true });
   }
-  return { importados: validos.length, avisos, questionarios: await profListarQuestionarios(eu) };
+  const { profListarTdas } = await import('./tdas.js');
+  const [questionarios, listaTdas] = await Promise.all([profListarQuestionarios(eu), profListarTdas(eu)]);
+  return { importados: validos.length, tdas: tdasImportadas, avisos, questionarios, listaTdas };
+}
+
+/** Depois de uma ação no questionário ou na TDA, devolve a lista certa para a tela. */
+async function listaDe(eu, q) {
+  if (q.tipo !== 'tda') return profListarQuestionarios(eu);
+  const { profListarTdas } = await import('./tdas.js');
+  return profListarTdas(eu);
 }
 
 /** Rascunho, aberto (sem tempo: liberado para a série toda) ou encerrado. Fora de "aberto", fecha as turmas com tempo correndo. */
 export async function profStatusQuestionario(eu, id, status) {
   exigirProfessor(eu);
   if (!STATUS_Q.includes(status)) throw erro('Situação inválida.');
-  const { ref } = await lerQuestionario(id);
+  const { ref, q } = await lerQuestionario(id);
   await ref.update(status === 'aberto' ? { status } : { status, aberturas: {} });
-  return profListarQuestionarios(eu);
+  return listaDe(eu, q);
 }
 
 /** Abre para as turmas marcadas por "minutos" a partir de agora (0 = sem limite: libera para a série toda). */
@@ -300,7 +318,7 @@ export async function profAbrirQuestionarioTurmas(eu, id, turmas, minutos) {
   const tempo = tempoValido(minutos, q.tempo || TEMPO_PADRAO_MIN);
   if (!tempo) {
     await ref.update({ status: 'aberto', tempo: 0, aberturas: {} });
-    return profListarQuestionarios(eu);
+    return listaDe(eu, q);
   }
   const validas = (await turmasPorSerie())[q.serie] || [];
   const alvo = (Array.isArray(turmas) ? turmas : []).map(String).filter((t) => validas.includes(t));
@@ -309,7 +327,7 @@ export async function profAbrirQuestionarioTurmas(eu, id, turmas, minutos) {
   const aberturas = { ...q.aberturas };
   alvo.forEach((t) => { aberturas[t] = ate; });
   await ref.update({ status: 'aberto', tempo, aberturas });
-  return profListarQuestionarios(eu);
+  return listaDe(eu, q);
 }
 
 /** Encerra agora para as turmas marcadas (quem estava respondendo tem o envio automático do que marcou). */
@@ -319,26 +337,31 @@ export async function profEncerrarQuestionarioTurmas(eu, id, turmas) {
   const aberturas = { ...q.aberturas };
   (Array.isArray(turmas) ? turmas : []).map(String).forEach((t) => { aberturas[t] = Date.now(); });
   await ref.update({ aberturas });
-  return profListarQuestionarios(eu);
+  return listaDe(eu, q);
 }
 
 export async function profExcluirQuestionario(eu, id) {
   exigirProfessor(eu);
-  const { ref } = await lerQuestionario(id);
-  const rs = await db().collection('respostas').where('questionarioId', '==', ref.id).get();
-  for (let i = 0; i < rs.docs.length; i += 400) {
+  const { ref, q } = await lerQuestionario(id);
+  // Respostas (notas) e, nas TDAs, também as entregas e os rascunhos.
+  const docs = [];
+  for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId']]) {
+    docs.push(...(await db().collection(col).where(campo, '==', ref.id).get()).docs);
+  }
+  for (let i = 0; i < docs.length; i += 400) {
     const lote = db().batch();
-    rs.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
+    docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
     await lote.commit();
   }
   await ref.delete();
-  return profListarQuestionarios(eu);
+  return listaDe(eu, q);
 }
 
 /** Alunos das turmas da série com a resposta de cada um, e o acerto de cada questão. */
 export async function profResultadosQuestionario(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerQuestionario(id);
+  if (q.tipo === 'tda') throw erro('TDAs são corrigidas pela rubrica, na tela da TDA.');
   const [alunosSnap, rs] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
@@ -378,6 +401,7 @@ export async function profResultadosQuestionario(eu, id) {
 export async function profLancarRespostas(eu, id, lancamentos) {
   exigirProfessor(eu);
   const { q } = await lerQuestionario(id);
+  if (q.tipo === 'tda') throw erro('TDAs são corrigidas pela rubrica, na tela da TDA.');
   const total = q.questoes.length;
   const alunosSnap = await db().collection('alunos').where('serie', '==', q.serie).get();
   const aluno = {};
