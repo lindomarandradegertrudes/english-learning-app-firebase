@@ -51,7 +51,7 @@ function desenhar() {
   $(p + 'lista').innerHTML = lista.length ? `<div class="table-wrap"><table class="tabela-prof">
     <thead><tr><th>${ehTda ? 'TDA' : 'Questionário'}</th><th>Situação</th><th>Turmas</th><th>${ehTda ? 'Entregas' : 'Respostas'}</th><th></th></tr></thead>
     <tbody>${lista.map((q) => `<tr>
-      <td><b>${esc(q.titulo)}</b><div class="pt">${esc(TIPO[q.tipo] || q.tipo)} · ${esc(q.serie)} · ${esc(q.mes)}${ehTda ? '' : ' · ' + q.total + ' questões'} · ${q.tempo ? q.tempo + ' min' : 'sem limite de tempo'}${q.monitorar ? '' : ' · sem monitorar saídas'}</div></td>
+      <td><b>${esc(q.titulo)}</b><div class="pt">${esc(TIPO[q.tipo] || q.tipo)} · ${esc(q.serie)} · ${esc(q.mes)}${ehTda ? (q.modo === 'grupo' ? ' · 👥 em grupo' : ' · individual') : ' · ' + q.total + ' questões'} · ${q.tempo ? q.tempo + ' min' : 'sem limite de tempo'}${q.monitorar ? '' : ' · sem monitorar saídas'}</div></td>
       <td><span class="situacao ${q.status === 'aberto' ? 'aberto' : ''}">${SITUACAO[q.status] || q.status}</span></td>
       <td>${turmasHtml(q)}</td>
       <td>${ehTda ? `${q.entregas}<div class="pt">${q.corrigidas} corrigida${q.corrigidas === 1 ? '' : 's'}</div>` : q.respostas}</td>
@@ -60,6 +60,7 @@ function desenhar() {
         <button class="btn" type="button" data-abrir="${esc(q.id)}">Abrir</button>
         ${q.status === 'aberto' ? `<button class="btn alt" type="button" data-status="${esc(q.id)}" data-para="encerrado">Encerrar</button>` : ''}
         <a class="btn alt" href="./${ehTda ? 'tda' : 'questionario'}.html?id=${encodeURIComponent(q.id)}" title="Ver como aluno, sem gravar">${ehTda ? 'Ver' : 'Testar'}</a>
+        ${ehTda && q.podeMudarModo ? `<button class="btn alt" type="button" data-modo="${esc(q.id)}" data-para="${q.modo === 'grupo' ? 'individual' : 'grupo'}" title="Só enquanto nenhum aluno começou">${q.modo === 'grupo' ? '👤 Tornar individual' : '👥 Tornar em grupo'}</button>` : ''}
         <button class="btn alt" type="button" data-excluir="${esc(q.id)}">Excluir</button>
       </td></tr>${abrindo === q.id ? linhaAbrir(q) : ''}`).join('')}</tbody></table></div>`
     : `<p class="vazio">Nenhum${ehTda ? 'a TDA' : ' questionário'} ainda. Cole o JSON acima e clique em Importar.</p>`;
@@ -98,7 +99,7 @@ function montar(el) {
   el.innerHTML = `
     <div class="panel caixa">
       <h2>IMPORTAR ${ehTda ? 'TDAs' : 'QUESTIONÁRIOS'}</h2>
-      <p>Cole o JSON (o mesmo formato do app atual e do planejamento). Questionários e TDAs podem vir juntos: cada um vai para a sua aba e entra como <b>rascunho</b>.${ehTda ? ' Do planejamento, só a TDA final de cada série/mês entra; TDA em grupo entra como individual por enquanto.' : ''}</p>
+      <p>Cole o JSON (o mesmo formato do app atual e do planejamento). Questionários e TDAs podem vir juntos: cada um vai para a sua aba e entra como <b>rascunho</b>.${ehTda ? ' Do planejamento, só a TDA final de cada série/mês entra. TDA com "modo": "grupo" entra em grupo (dá para trocar no botão enquanto ninguém começou).' : ''}</p>
       <textarea class="json" id="${p}json" spellcheck="false" placeholder='${ehTda ? '{ "serie": "7º", "mes": "2027-03", "tdas": [ { "titulo": "...", "situacao": "...", "produto": "...", "rubrica": [ ... ] } ] }' : '{ "tipo": "mensal", "serie": "7º", "mes": "2027-03", "titulo": "...", "questoes": [ ... ] }'}'></textarea>
       <p><button class="btn" type="button" id="${p}importar">IMPORTAR</button></p>
       ${ehTda ? '' : `<details class="ia"><summary><b>Pedir questões ao claude.ai</b> (copiar e colar, sem custo)</summary>
@@ -146,6 +147,10 @@ function montar(el) {
       const min = Number($(p + 'minutos').value);
       if (!(min >= 1)) { aviso('Informe o tempo em minutos.', true); return; }
       acao(b, async () => { lista = await chamar('profAbrirQuestionarioTurmas', b.dataset.confirmarAbrir, turmas, min); abrindo = ''; desenhar(); aviso(`✅ Aberto para ${turmas.join(', ')} por ${min} min.`); });
+      return;
+    }
+    if (b.dataset.modo) {
+      acao(b, async () => { lista = await chamar('profModoTda', b.dataset.modo, b.dataset.para); desenhar(); aviso(b.dataset.para === 'grupo' ? '👥 TDA em grupo: cada grupo escreve um texto (usa os grupos da aba GRUPOS).' : '👤 TDA individual.'); });
       return;
     }
     if (b.dataset.liberar) {

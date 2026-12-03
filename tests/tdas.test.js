@@ -34,11 +34,11 @@ test('TDAs', async (t) => {
     assert.equal(h, '<p style="color:#e03131;text-align:center">Oi <b>you</b>link</p>');
   });
 
-  await t.test('importar do planejamento: só a TDA final, grupo vira individual', async () => {
+  await t.test('importar do planejamento: só a TDA final, com o modo (grupo) do planejamento', async () => {
     const r = await quest.profImportarQuestionarios(prof, JSON.stringify(PLANO));
     assert.equal(r.tdas, 1);
     assert.match(r.avisos.join(' '), /intermediária/);
-    assert.match(r.avisos.join(' '), /individual/);
+    assert.equal(r.listaTdas[0].modo, 'grupo', 'sem grupos formados, os alunos fazem sozinhos');
     assert.equal(r.listaTdas.length, 1);
     assert.equal(r.listaTdas[0].id, 'td-final');
     assert.equal(r.questionarios.length, 0, 'TDA não aparece na lista de questionários');

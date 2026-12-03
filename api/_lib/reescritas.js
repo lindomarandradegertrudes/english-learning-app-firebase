@@ -8,10 +8,13 @@
  *   reescritas/{tda~email} { tdaId, email, turma, titulo, texto (html), saidas, enviadoEm, atualizadoEm,
  *                            correcao: { pontuacao, total, percentual, detalhe: { rubrica, comentario, feedback? }, corrigidoEm } | null }
  *   respostas/{tda~email}: percentualTda = nota da 1ª entrega; percentual = a nota que vale (a maior).
+ * Em grupo: o grupo (o mesmo da TDA) reescreve um texto só, um de cada vez (ver equipes.js); a reescrita enviada
+ * fica igual para todos do grupo que podem reescrever.
  */
 import { db, erro } from './base.js';
 import { idResposta, pct, horaMin, normalizarSaidas, TOLERANCIA_ENVIO_MS } from './questionarios.js';
-import { lerTda, profResultadosTda, alunoAbrirTda } from './tdas.js';
+import { lerTda, profResultadosTda, alunoAbrirTda, alvosDaCorrecao } from './tdas.js';
+import { ehGrupo, equipeDoAluno, estadoEquipe, salvarNaEquipe } from './equipes.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
 import { nomeHabilidade } from './habilidades.js';
 import { validarFeedback } from './correcao-ia.js';
@@ -44,7 +47,7 @@ export function correcaoReescritaDe(rw) {
   const x = rw && rw.correcao;
   if (!x) return null;
   const d = x.detalhe || {};
-  return { pontuacao: x.pontuacao, total: x.total, percentual: x.percentual, niveis: d.rubrica || [], comentario: d.comentario || '',
+  return { pontuacao: x.pontuacao, total: x.total, percentual: x.percentual, niveis: d.rubrica || [], comentario: d.comentario || '', ajustado: !!x.ajustado,
     feedback: d.feedback || null, respondido_em: quando(x.corrigidoEm) };
 }
 
@@ -81,19 +84,22 @@ export { atualizarNotaQueVale };
 export async function reescritaParaAluno(q, eu, nota) {
   if (!podeReescrever(q, nota)) return null;
   const chave = idResposta(q.id, eu.email);
-  const [rwSnap, rascSnap] = await Promise.all([
+  const [rwSnap, rascSnap, equipe] = await Promise.all([
     db().collection('reescritas').doc(chave).get(),
     db().collection('rascunhos').doc(idResposta(idReescrita(q.id), eu.email)).get(),
+    !eu.professor && ehGrupo(q) ? equipeDoAluno(q.id, eu.email) : null,
   ]);
+  const grupo = equipe ? estadoEquipe(equipe, 'reescrita', eu.email) : null;
   const rw = rwSnap.exists ? rwSnap.data() : null;
   const corrigida = !!(rw && rw.correcao);
   const ab = eu.professor ? { aberta: false, restanteMs: null, ate: '' } : aberturaReescrita(q, eu.turma, 0);
   const r = rascSnap.exists ? rascSnap.data() : null;
   return {
+    grupo,
     aberta: ab.aberta && !corrigida, restanteMs: ab.restanteMs, ate: ab.ate, corrigida,
     correcao: feedbackParaAluno(q, correcaoReescritaDe(rw)),
     entrega: reescritaPublica(rw),
-    rascunho: !corrigida && r && (r.titulo || r.texto) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), atualizado_em: quando(r.atualizadoEm) } : null,
+    rascunho: grupo ? (!corrigida ? grupo.rascunho : null) : !corrigida && r && (r.titulo || r.texto) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), atualizado_em: quando(r.atualizadoEm) } : null,
   };
 }
 
@@ -110,6 +116,9 @@ async function reescritaAberta(eu, id) {
   return { q, atual: rw.exists ? rw.data() : null };
 }
 
+/** Para pegar a vez na reescrita do grupo: as mesmas conferências de salvar. */
+export async function reescritaAbertaParaGrupo(eu, id) { return reescritaAberta(eu, id); }
+
 function lerTexto(dados) {
   dados = dados || {};
   const texto = limparHtml(dados.texto);
@@ -121,6 +130,11 @@ function lerTexto(dados) {
 export async function alunoSalvarRascunhoReescrita(eu, id, dados) {
   const { q } = await reescritaAberta(eu, id);
   const d = lerTexto(dados);
+  const equipe = ehGrupo(q) ? await equipeDoAluno(q.id, eu.email) : null;
+  if (equipe) {
+    const e = await salvarNaEquipe(equipe, eu, 'reescrita', d, 'salvar');
+    return { salvo_em: horaMin(Date.now()), grupo: estadoEquipe(e, 'reescrita', eu.email) };
+  }
   await db().collection('rascunhos').doc(idResposta(idReescrita(q.id), eu.email)).set({ tdaId: q.id, alvo: 'reescrita', email: eu.email, ...d, link: '', atualizadoEm: new Date() });
   return { salvo_em: horaMin(Date.now()) };
 }
@@ -130,6 +144,26 @@ export async function alunoEnviarReescrita(eu, id, dados) {
   const { q, atual } = await reescritaAberta(eu, id);
   const d = lerTexto(dados);
   if (!d.texto) throw erro('Escreva o seu texto antes de enviar a reescrita.');
+  const equipe = ehGrupo(q) ? await equipeDoAluno(q.id, eu.email) : null;
+  if (equipe) {
+    const e = await salvarNaEquipe(equipe, eu, 'reescrita', d, 'enviar');
+    const novas = normalizarSaidas(q.monitorar ? dados && dados.saidas : null);
+    const agora = new Date();
+    // Vale para quem do grupo pode reescrever e ainda não teve a reescrita corrigida.
+    await Promise.all(e.membros.map(async (m) => {
+      const [nota, ref] = [await db().collection('respostas').doc(idResposta(q.id, m)).get(), db().collection('reescritas').doc(idResposta(q.id, m))];
+      if (!podeReescrever(q, nota.exists ? nota.data() : null)) return;
+      const rw = await ref.get();
+      if (rw.exists && rw.data().correcao) return;
+      const antes = rw.exists && rw.data().saidas ? rw.data().saidas : { vezes: 0, segundos: 0 };
+      await ref.set({
+        tdaId: q.id, email: m, turma: e.turma, ...d, equipe: e.id, grupo: e.numero, enviadoPor: eu.email,
+        saidas: m === eu.email ? { vezes: antes.vezes + novas.vezes, segundos: antes.segundos + novas.segundos } : antes,
+        enviadoEm: rw.exists ? rw.data().enviadoEm : agora, atualizadoEm: agora, correcao: null,
+      });
+    }));
+    return alunoAbrirTda(eu, id);
+  }
   const antes = atual && atual.saidas ? atual.saidas : { vezes: 0, segundos: 0 };
   const novas = normalizarSaidas(q.monitorar ? dados && dados.saidas : null);
   const agora = new Date();
@@ -180,38 +214,48 @@ export async function profReescritaTda(eu, id, email) {
 }
 
 /** Corrige a reescrita (mesma rubrica). Corrigida, ela fecha para o aluno. Vale a maior nota. */
-export async function profCorrigirReescrita(eu, id, email, niveis, comentario, feedback) {
+/** Reescritas em que a correção vale: do aluno ou, em grupo, de todos do grupo que enviaram (soEste = só este aluno). */
+async function reescritasAlvo(q, email, soEste) {
+  email = String(email || '').toLowerCase();
+  const { alvos } = await alvosDaCorrecao(q, email, soEste);
+  const snaps = await Promise.all(alvos.map((a) => db().collection('reescritas').doc(idResposta(q.id, a.email)).get()));
+  const comRw = snaps.filter((x) => x.exists);
+  if (!comRw.length || !comRw.some((x) => x.data().email === email)) throw erro('Este aluno não enviou reescrita.');
+  return comRw;
+}
+
+export async function profCorrigirReescrita(eu, id, email, niveis, comentario, feedback, soEste) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  email = String(email || '').toLowerCase();
   const n = q.tda.rubrica.length;
   const lv = (Array.isArray(niveis) ? niveis : []).map(Number);
   if (lv.length !== n || lv.some((v) => ![1, 2, 3, 4].includes(v))) throw erro(`Marque um nível em todos os ${n} critérios.`);
-  const ref = db().collection('reescritas').doc(idResposta(q.id, email));
-  const s = await ref.get();
-  if (!s.exists) throw erro('Este aluno não enviou reescrita.');
+  const snaps = await reescritasAlvo(q, email, soEste);
   const fb = validarFeedback(feedback, q);
   const soma = lv.reduce((a, v) => a + v, 0);
-  await ref.update({ correcao: {
-    pontuacao: soma, total: 4 * n, percentual: pct(soma, 4 * n), corrigidoEm: new Date(),
-    detalhe: { rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) },
-  } });
-  await Promise.all([
-    atualizarNotaQueVale(q, email),
-    db().collection('rascunhosIa').doc(idResposta(idReescrita(q.id), email)).delete(),
-  ]);
+  const grupo = ehGrupo(q) && snaps.some((x) => x.data().equipe);
+  await Promise.all(snaps.map(async (x) => {
+    await x.ref.update({ correcao: {
+      pontuacao: soma, total: 4 * n, percentual: pct(soma, 4 * n), corrigidoEm: new Date(), ajustado: !!(grupo && soEste),
+      detalhe: { rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) },
+    } });
+    await Promise.all([
+      atualizarNotaQueVale(q, x.data().email),
+      db().collection('rascunhosIa').doc(idResposta(idReescrita(q.id), x.data().email)).delete(),
+    ]);
+  }));
   return profResultadosTda(eu, id);
 }
 
 /** Apaga a correção da reescrita: ela volta a poder ser atualizada (se estiver aberta) e a nota volta a ser a da TDA. */
-export async function profApagarCorrecaoReescrita(eu, id, email) {
+export async function profApagarCorrecaoReescrita(eu, id, email, soEste) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  email = String(email || '').toLowerCase();
-  const ref = db().collection('reescritas').doc(idResposta(q.id, email));
-  if (!(await ref.get()).exists) throw erro('Este aluno não enviou reescrita.');
-  await ref.update({ correcao: null });
-  await atualizarNotaQueVale(q, email);
+  const snaps = await reescritasAlvo(q, email, soEste);
+  await Promise.all(snaps.map(async (x) => {
+    await x.ref.update({ correcao: null });
+    await atualizarNotaQueVale(q, x.data().email);
+  }));
   return profResultadosTda(eu, id);
 }
 

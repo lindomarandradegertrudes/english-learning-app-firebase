@@ -7,6 +7,7 @@
  *   rascunhosIa/{tda~email} { tdaId, email, alvo ('tda'|'reescrita'), rascunho: { criterios, pontos_fortes, melhorar, estudar, versao_corrigida }, criadoEm }
  *   (os da reescrita ficam em rascunhosIa/{tda#r~email}). Na reescrita, o pedido leva a 1ª versão, a correção dela e a reescrita:
  *   a IA só cobra o que foi apontado e nunca dá nível menor que o da 1ª correção.
+ * TDA em grupo: cada grupo vai uma vez só no pedido (código "G…", com os primeiros nomes) e o rascunho vale para todos do grupo.
  */
 import { createHash } from 'node:crypto';
 import { db, erro } from './base.js';
@@ -14,6 +15,7 @@ import { idResposta } from './questionarios.js';
 import { lerTda, profResultadosTda, correcaoDe } from './tdas.js';
 import { idReescrita } from './reescritas.js';
 import { textoPuro } from './html.js';
+import { ehGrupo, equipesDaTda } from './equipes.js';
 import { HABILIDADES, catalogoDaSerie } from './habilidades.js';
 
 export const LOTE_CORRECAO_IA = 10;
@@ -25,6 +27,11 @@ function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor po
 /** Código estável do aluno no pedido (não expõe o e-mail): "S" + 6 caracteres. */
 export function codigoAlunoIa(email) {
   return 'S' + createHash('md5').update('tda-ia:' + String(email).toLowerCase()).digest('hex').slice(0, 6).toUpperCase();
+}
+
+/** Código estável do grupo (equipe da TDA) no pedido: "G" + 6 caracteres. */
+export function codigoGrupoIa(equipeId) {
+  return 'G' + createHash('md5').update('tda-ia-g:' + String(equipeId)).digest('hex').slice(0, 6).toUpperCase();
 }
 
 /** Texto puro de uma entrega e o número de palavras (o mesmo critério do app atual). */
@@ -66,40 +73,59 @@ export function extrairJson(texto) {
  */
 async function dadosDaTda(q, alvo) {
   const rw = alvo === 'reescrita';
-  const [alunosSnap, ents, notas, rws] = await Promise.all([
+  const [alunosSnap, ents, notas, rws, equipes] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
     rw ? db().collection('reescritas').where('tdaId', '==', q.id).get() : null,
+    ehGrupo(q) ? equipesDaTda(q.id) : [],
   ]);
   const alunos = {};
   alunosSnap.docs.forEach((d) => { alunos[d.data().email] = d.data(); });
+  // Unidade do pedido: o aluno ou o grupo inteiro (membros da série).
+  const unidades = {};
+  equipes.forEach((e) => {
+    const membros = e.membros.filter((m) => alunos[m]);
+    if (membros.length) unidades['G:' + e.id] = { codigo: codigoGrupoIa(e.id), membros, grupo: true, nomes: membros.map((m) => String(alunos[m].nome || '').split(' ')[0]) };
+  });
+  const unidadeDe = (email) => Object.values(unidades).find((u) => u.membros.includes(email))
+    || { codigo: codigoAlunoIa(email), membros: [email], grupo: false, nomes: [String((alunos[email] || {}).nome || '').split(' ')[0]] };
   const originais = {};
   ents.docs.forEach((d) => { originais[d.data().email] = textoDaEntrega(d.data()); });
   const anteriores = {};
   notas.docs.forEach((d) => { anteriores[d.data().email] = correcaoDe(d.data()); });
-  if (!rw) return { alunos, textos: originais, originais, anteriores, corrigidos: new Set(Object.keys(anteriores)) };
+  if (!rw) return { alunos, textos: originais, originais, anteriores, corrigidos: new Set(Object.keys(anteriores)), unidades, unidadeDe };
   const textos = {};
   const corrigidos = new Set();
   rws.docs.forEach((d) => {
     const x = d.data();
     if (x.correcao) corrigidos.add(x.email); else textos[x.email] = textoDaEntrega({ ...x, formato: 'html' });
   });
-  return { alunos, textos, originais, anteriores, corrigidos };
+  return { alunos, textos, originais, anteriores, corrigidos, unidades, unidadeDe };
 }
 
 /** Texto de um pedido (até 10 alunos) para colar no claude.ai. */
 export async function profPedidoCorrecaoIa(eu, id, emails, alvo) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  const alvos = [...new Set((Array.isArray(emails) ? emails : []).map((e) => String(e).toLowerCase()).filter(Boolean))];
-  if (!alvos.length) throw erro('Marque pelo menos um aluno.');
-  if (alvos.length > LOTE_CORRECAO_IA) throw erro(`Cada pedido tem no máximo ${LOTE_CORRECAO_IA} alunos.`);
+  const pedidos = [...new Set((Array.isArray(emails) ? emails : []).map((e) => String(e).toLowerCase()).filter(Boolean))];
+  if (!pedidos.length) throw erro('Marque pelo menos um aluno.');
   const rw = alvo === 'reescrita';
-  const { alunos, textos, originais, anteriores, corrigidos } = await dadosDaTda(q, alvo);
-  alvos.forEach((e) => {
-    const nome = alunos[e] ? alunos[e].nome : e;
-    if (!alunos[e]) throw erro(`${e} não é do ${q.serie} ano. Recarregue a página.`);
+  const { alunos, textos, originais, anteriores, corrigidos, unidadeDe } = await dadosDaTda(q, alvo);
+  pedidos.forEach((e) => { if (!alunos[e]) throw erro(`${e} não é do ${q.serie} ano. Recarregue a página.`); });
+  // Em grupo, cada grupo entra uma vez só (com o texto de um dos integrantes: é o mesmo para todos).
+  const unidades = [];
+  pedidos.forEach((e) => {
+    const u = unidadeDe(e);
+    if (unidades.some((x) => x.codigo === u.codigo)) return;
+    const rep = u.membros.find((m) => textos[m] && !corrigidos.has(m)) || e;
+    unidades.push({ ...u, email: rep });
+  });
+  if (unidades.length > LOTE_CORRECAO_IA) throw erro(`Cada pedido tem no máximo ${LOTE_CORRECAO_IA} alunos ou grupos.`);
+  const alvos = unidades.map((u) => u.email);
+  unidades.forEach((u) => {
+    const e = u.email;
+    const nome = u.grupo ? 'O grupo de ' + u.nomes.join(', ') : alunos[e].nome;
     if (corrigidos.has(e)) throw erro(`${nome} já foi corrigido${rw ? ' na reescrita' : ''}. Recarregue a página.`);
     if (!textos[e] || textos[e].palavras < MIN_PALAVRAS_IA) throw erro(`${nome} não tem ${rw ? 'reescrita' : 'texto'} suficiente: corrija à mão.`);
   });
@@ -163,12 +189,13 @@ export async function profPedidoCorrecaoIa(eu, id, emails, alvo) {
     L.push('- "versao_corrigida": a REESCRITA com apenas os erros apontados que restaram corrigidos; não mude mais nada.');
   }
   L.push('- Fale com o aluno pelo primeiro nome, em tom encorajador e direto (ex.: "Ana, você…").');
+  if (unidades.some((u) => u.grupo)) L.push('- Trabalhos em GRUPO (marcados com "grupo:"): o texto é do grupo todo. Fale com os integrantes juntos, pelos primeiros nomes (ex.: "Ana, Bia e Caio, vocês…").');
   L.push('- Use exatamente o "codigo" de cada aluno. Responda SOMENTE com o JSON, dentro de um bloco ```json, sem comentários.');
   L.push('');
   L.push('FORMATO (o conteúdo é só exemplo):');
   L.push('```json');
   L.push(JSON.stringify({ tipo: rw ? 'reescrita' : 'correcao', alunos: [{
-    codigo: codigoAlunoIa(alvos[0]),
+    codigo: unidades[0].codigo,
     criterios: daIa.map(() => ({ nivel: 3, porque: 'Exemplo: você usou bem o passado em "I visited my grandma", mas trocou o verbo em "I go to the beach".' })),
     pontos_fortes: ['Exemplo: seu texto responde à situação e tem começo, meio e fim.'],
     melhorar: [{ trecho: 'I go to the beach yesterday', correcao: 'I went to the beach yesterday', explicacao: 'Com "yesterday", use o passado: go → went.' }],
@@ -177,12 +204,13 @@ export async function profPedidoCorrecaoIa(eu, id, emails, alvo) {
   }] }, null, 1));
   L.push('```');
   L.push('');
-  L.push(`${rw ? 'REESCRITAS' : 'TEXTOS'} DOS ALUNOS (${alvos.length}):`);
+  L.push(`${rw ? 'REESCRITAS' : 'TEXTOS'} DOS ALUNOS (${alvos.length}${unidades.some((u) => u.grupo) ? ', contando cada grupo uma vez' : ''}):`);
   const corta = (s) => (s.length > MAX_CARACTERES_TEXTO_IA ? s.slice(0, MAX_CARACTERES_TEXTO_IA) + ' […]' : s);
-  alvos.forEach((e) => {
+  unidades.forEach((u) => {
+    const e = u.email;
     const x = textos[e];
     L.push('');
-    L.push(`=== codigo: ${codigoAlunoIa(e)} · primeiro nome: ${String(alunos[e].nome || '').split(' ')[0]} ===`);
+    L.push(u.grupo ? `=== codigo: ${u.codigo} · grupo: ${u.nomes.join(', ')} ===` : `=== codigo: ${u.codigo} · primeiro nome: ${u.nomes[0]} ===`);
     if (rw) {
       const o = originais[e];
       const c = anteriores[e];
@@ -223,9 +251,16 @@ export async function profImportarCorrecaoIa(eu, id, texto) {
   const indicesIa = [];
   q.tda.rubrica.forEach((r, i) => { if (!r.soProfessor) indicesIa.push(i); });
   const n = indicesIa.length;
-  const { alunos, textos, corrigidos } = await dadosDaTda(q, rw ? 'reescrita' : 'tda');
+  const { alunos, textos, corrigidos, unidades } = await dadosDaTda(q, rw ? 'reescrita' : 'tda');
   const porCodigo = {};
   Object.keys(alunos).forEach((e) => { porCodigo[codigoAlunoIa(e)] = e; });
+  // Grupo: o código aponta para um integrante com texto; o rascunho é copiado para os outros no fim.
+  const doGrupo = {};
+  Object.values(unidades).forEach((u) => {
+    const rep = u.membros.find((m) => textos[m] && !corrigidos.has(m)) || u.membros[0];
+    porCodigo[u.codigo] = rep;
+    doGrupo[rep] = u;
+  });
   const validas = habilidadesValidas(q.serie);
   const txt = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 600);
   const avisos = [];
@@ -237,7 +272,7 @@ export async function profImportarCorrecaoIa(eu, id, texto) {
     const email = porCodigo[cod];
     const onde = `Aluno ${k + 1}${cod ? ` (${cod})` : ''}`;
     if (!email) { avisos.push(onde + ': código desconhecido, ignorado.'); return; }
-    const nome = alunos[email].nome || email;
+    const nome = doGrupo[email] ? 'Grupo de ' + doGrupo[email].nomes.join(', ') : alunos[email].nome || email;
     if (corrigidos.has(email)) { avisos.push(nome + (rw ? ': a reescrita já foi corrigida, ignorado.' : ': já tem correção publicada, ignorado.')); return; }
     if (!textos[email]) { avisos.push(nome + (rw ? ': não tem reescrita para corrigir, ignorado.' : ': não tem entrega nesta TDA, ignorado.')); return; }
     const crit = Array.isArray(a.criterios) ? a.criterios : [];
@@ -260,20 +295,27 @@ export async function profImportarCorrecaoIa(eu, id, texto) {
       versao_corrigida: txt(a.versao_corrigida, MAX_CARACTERES_TEXTO_IA + 1000),
     };
   });
+  const importados = Object.keys(novos).length;
+  if (!importados) throw erro('Nenhum rascunho importado. ' + avisos.join(' '));
+  Object.keys(novos).forEach((rep) => {
+    if (doGrupo[rep]) doGrupo[rep].membros.forEach((m) => { if (m !== rep && textos[m] && !corrigidos.has(m)) novos[m] = novos[rep]; });
+  });
   const emails = Object.keys(novos);
-  if (!emails.length) throw erro('Nenhum rascunho importado. ' + avisos.join(' '));
   const lote = db().batch();
   const agora = new Date();
   const qidRasc = rw ? idReescrita(q.id) : q.id;
   emails.forEach((e) => lote.set(db().collection('rascunhosIa').doc(idResposta(qidRasc, e)), { tdaId: q.id, alvo: rw ? 'reescrita' : 'tda', email: e, rascunho: novos[e], criadoEm: agora }));
   await lote.commit();
-  return { importados: emails.length, avisos, reescrita: rw, ...(await profResultadosTda(eu, id)) };
+  return { importados, avisos, reescrita: rw, ...(await profResultadosTda(eu, id)) };
 }
 
 export async function profDescartarRascunhoIa(eu, id, email, alvo) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  await db().collection('rascunhosIa').doc(idResposta(alvo === 'reescrita' ? idReescrita(q.id) : q.id, String(email || '').toLowerCase())).delete();
+  email = String(email || '').toLowerCase();
+  // Em grupo, o rascunho é do grupo: sai de todos.
+  const e = ehGrupo(q) ? (await equipesDaTda(q.id)).find((x) => x.membros.includes(email)) : null;
+  await Promise.all((e ? e.membros : [email]).map((m) => db().collection('rascunhosIa').doc(idResposta(alvo === 'reescrita' ? idReescrita(q.id) : q.id, m)).delete()));
   return profResultadosTda(eu, id);
 }
 

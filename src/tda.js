@@ -3,6 +3,8 @@
  * rascunho salvo neste Chromebook (a cada tecla) e no servidor (no máximo 1 vez por minuto), tempo por turma,
  * registro de saídas da tela, envio e, depois da correção, a rubrica com os níveis recebidos e o comentário.
  * O professor abre qualquer TDA para ver como o aluno vê (nada é gravado).
+ * TDA em grupo: um texto para o grupo, um de cada vez ("Escrever agora" / "Passar a vez"); quem não está escrevendo
+ * vê o texto atualizar sozinho. O texto do grupo fica só no servidor (salvo a cada pausa de 2 s de quem escreve).
  */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
@@ -37,6 +39,8 @@ function proposta() {
   return `<div class="panel caixa">
     <h2>${esc(t.titulo)}</h2>
     ${t.teste ? '<p class="aviso-pagina">Visão do professor: é assim que o aluno vê. Nada é gravado.</p>' : ''}
+    ${t.grupo ? `<p class="linha-grupo">👥 <b>Trabalho em grupo · Grupo ${esc(t.grupo.numero)}:</b> ${t.grupo.nomes.map(esc).join(', ')}</p>`
+      : t.modoTda === 'grupo' && !t.teste ? '<p class="linha-grupo">👥 Esta TDA é em grupo, mas você não está em um grupo: faça o trabalho sozinho.</p>' : ''}
     <h3 class="sub">🧩 Situação</h3><p class="quebra">${esc(t.situacao)}</p>
     <h3 class="sub">🎯 Produto final</h3><p class="quebra">${esc(t.produto)}</p>
     ${t.tarefas.length ? `<h3 class="sub">📋 Tarefas</h3><ol>${t.tarefas.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
@@ -115,9 +119,13 @@ function formularioHtml() {
     '<button type="button" data-cmd="insertUnorderedList" title="Lista com marcadores">• Lista</button><button type="button" data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button><span class="sep"></span>' +
     '<button type="button" data-cmd="justifyLeft" title="Alinhar à esquerda">⇤</button><button type="button" data-cmd="justifyCenter" title="Centralizar">↔</button><button type="button" data-cmd="justifyRight" title="Alinhar à direita">⇥</button><span class="sep"></span>' +
     ['#212529', '#1c7ed6', '#e03131', '#2f9e44', '#7048e8', '#f76707'].map((c) => `<button type="button" class="cor" data-cor="${c}" style="background:${c}" title="Cor"></button>`).join('');
+  const g = grupoAtual();
   return `<div class="panel caixa">
-    <h2>${rw ? '✍️ SUA REESCRITA' : enviada ? 'ATUALIZAR O TRABALHO' : 'SEU TRABALHO'}</h2>
-    ${enviada ? `<p class="aviso-pagina">✅ Você já enviou em ${esc(data(enviada.atualizado_em))}. Pode mudar e enviar de novo até o professor corrigir.</p>` : ''}
+    <h2>${rw ? (g ? '✍️ REESCRITA DO GRUPO' : '✍️ SUA REESCRITA') : g ? (enviada ? 'ATUALIZAR O TRABALHO DO GRUPO' : 'TRABALHO DO GRUPO') : enviada ? 'ATUALIZAR O TRABALHO' : 'SEU TRABALHO'}</h2>
+    ${enviada ? `<p class="aviso-pagina">✅ ${g ? 'O grupo já enviou' : 'Você já enviou'} em ${esc(data(enviada.atualizado_em))}. Pode mudar e enviar de novo até o professor corrigir.</p>` : ''}
+    ${g ? `<div class="caixa-grupo"><p><b>👥 Grupo ${esc(g.numero)}:</b> ${g.nomes.map(esc).join(', ')}</p>
+      <p class="pt">Um de cada vez: quem clica em <b>Escrever agora</b> escreve; os outros veem o texto atualizar sozinho. O professor vê quem escreveu cada parte.</p>
+      <p class="vez" id="vez"></p></div>` : ''}
     <p class="pt">${ate ? `⏱ Aberta até <b>${esc(ate)}</b>. Quando o tempo acaba, o trabalho fica salvo (não enviado) para a próxima aula.` : 'Aberta até o professor encerrar.'}
       ${t.monitorar && !t.teste ? ' ⚠️ Sair para outras abas ou janelas fica registrado para o professor.' : ''}</p>
     <p class="aviso-pagina erro aviso-saida" id="aviso-saida" hidden></p>
@@ -153,11 +161,87 @@ function desenhar(extraTopo) {
   if ((!t.correcao && t.aberta) || modo === 'reescrita') prepararFormulario();
 }
 
+// ---------- TDA em grupo: a vez de escrever ----------
+let consulta = null, parado = null, ultimaVersao = '';
+const grupoAtual = () => (t.teste ? null : modo === 'reescrita' ? t.reescrita && t.reescrita.grupo : t.grupo);
+function guardarGrupo(g) { if (!g) return; if (modo === 'reescrita') t.reescrita.grupo = g; else t.grupo = g; }
+const souEu = () => { const g = grupoAtual(); return !!(g && g.vez && g.vez.minha); };
+
+function liberarEdicao(sim) {
+  $('editor').contentEditable = sim ? 'true' : 'false';
+  $('editor').classList.toggle('bloqueado', !sim);
+  $('titulo-trab').disabled = !sim;
+  if ($('link')) $('link').disabled = !sim;
+  document.querySelectorAll('#barra button').forEach((b) => { b.disabled = !sim; });
+}
+
+function desenharVez() {
+  const g = grupoAtual();
+  if (!g || !$('vez')) return;
+  const outro = g.vez && !g.vez.minha;
+  $('vez').innerHTML = souEu()
+    ? '✍️ <b>Você está escrevendo.</b> Quando terminar a sua parte, passe a vez (ela também passa sozinha depois de 1 minuto parado). <button class="btn alt" type="button" id="passar-vez">Passar a vez</button>'
+    : outro ? `🔒 <b>${esc(g.vez.nome)} está escrevendo agora.</b> O texto atualiza sozinho aqui.`
+    : `Ninguém está escrevendo agora. <button class="btn" type="button" id="pegar-vez">✍️ Escrever agora</button>`;
+  liberarEdicao(souEu());
+  $('enviar').disabled = !!outro;
+  if ($('pegar-vez')) $('pegar-vez').onclick = () => mudarVez('pegar');
+  if ($('passar-vez')) $('passar-vez').onclick = () => mudarVez('passar');
+}
+
+/** Põe no editor o texto do grupo que veio do servidor (quem não está escrevendo). */
+function mostrarTextoDoGrupo(g) {
+  const r = g && g.rascunho;
+  if (!r || r.atualizado_em === ultimaVersao) return;
+  ultimaVersao = r.atualizado_em;
+  $('titulo-trab').value = r.titulo || '';
+  $('editor').innerHTML = limparLocal(r.texto);
+  if ($('link')) $('link').value = r.link || '';
+  ultimoSalvo = JSON.stringify(conteudo());
+  contar();
+  $('rascunho-status').textContent = `💾 Última alteração de ${r.por} às ${data(r.atualizado_em).slice(-5)}.`;
+}
+
+async function mudarVez(acao) {
+  try {
+    if (acao === 'passar') await salvarServidor();
+    const g = await chamar('alunoGrupoTda', t.id, modo, acao);
+    if (g) guardarGrupo(g);
+    if (acao === 'pegar' && g && !g.vez?.minha) mostrarTextoDoGrupo(g);
+    desenharVez();
+    if (souEu()) { $('editor').focus(); marcarAtividade(); }
+  } catch (e) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = e.message; }
+}
+
+/** Quem escreve: 45 s sem mexer, salva e passa a vez (antes de o servidor liberar com 1 min). */
+function marcarAtividade() {
+  clearTimeout(parado);
+  if (souEu()) parado = setTimeout(() => { if (souEu()) mudarVez('passar'); }, 45000);
+}
+
+function iniciarGrupo() {
+  const g = grupoAtual();
+  ultimaVersao = g.rascunho ? g.rascunho.atualizado_em : '';
+  desenharVez();
+  clearInterval(consulta);
+  consulta = setInterval(async () => {
+    if (souEu() || !$('editor')) return;
+    try {
+      const n = await chamar('alunoGrupoTda', t.id, modo, 'ver');
+      if (!n) return;
+      guardarGrupo(n);
+      mostrarTextoDoGrupo(n);
+      desenharVez();
+    } catch (e) { /* tenta de novo na próxima */ }
+  }, 4000);
+}
+
 // ---------- Formulário: rascunho, servidor, relógio ----------
 let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '';
 const chaveLocal = () => 'rascunhoTda:' + t.id + (modo === 'reescrita' ? ':r' : '');
 function pararTudo() {
   clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
+  clearInterval(consulta); clearTimeout(parado);
   temporizadorServidor = null;
 }
 const conteudo = () => ({
@@ -165,6 +249,7 @@ const conteudo = () => ({
 });
 
 function salvarLocal() {
+  if (grupoAtual()) return; // em grupo, o texto fica só no servidor
   clearTimeout(temporizadorLocal);
   temporizadorLocal = setTimeout(() => {
     try { localStorage.setItem(chaveLocal(), JSON.stringify({ ...conteudo(), em: Date.now() })); $('rascunho-status').textContent = '💾 Salvo neste computador.'; } catch (e) { /* sem armazenamento */ }
@@ -177,18 +262,33 @@ async function salvarServidor() {
   const dados = conteudo();
   const chave = JSON.stringify(dados);
   if (chave === ultimoSalvo) return;
+  if (grupoAtual() && !souEu()) return;
   try {
     const r = await chamar(modo === 'reescrita' ? 'alunoSalvarRascunhoReescrita' : 'alunoSalvarRascunhoTda', t.id, dados);
     ultimoSalvo = chave;
-    $('rascunho-status').textContent = `💾 Salvo às ${r.salvo_em}${t.teste ? ' (teste: não gravado)' : ' (continua de qualquer Chromebook)'}.`;
+    if (r.grupo) { guardarGrupo(r.grupo); ultimaVersao = r.grupo.rascunho ? r.grupo.rascunho.atualizado_em : ultimaVersao; }
+    $('rascunho-status').textContent = `💾 Salvo às ${r.salvo_em}${t.teste ? ' (teste: não gravado)' : r.grupo ? ' (o grupo já vê)' : ' (continua de qualquer Chromebook)'}.`;
   } catch (e) {
     if (/não está aberta|não está mais recebendo|já foi corrigida/.test(e.message)) { $('rascunho-status').textContent = '⚠️ ' + e.message; return; }
+    if (/está escrevendo/.test(e.message) && grupoAtual()) {
+      // Perdeu a vez (ficou parado e outra pessoa pegou): mostra o texto do grupo.
+      $('rascunho-status').textContent = '⚠️ ' + e.message;
+      try { const g = await chamar('alunoGrupoTda', t.id, modo, 'ver'); guardarGrupo(g); ultimaVersao = ''; mostrarTextoDoGrupo(g); desenharVez(); } catch (x) { /* ignora */ }
+      return;
+    }
     $('rascunho-status').textContent = '⚠️ Não deu para salvar no servidor agora: o texto está guardado neste computador e o app tenta de novo em 1 minuto.';
     agendarServidor();
   }
 }
 // No máximo 1 vez por minuto (neste computador salva a cada tecla).
 function agendarServidor() {
+  if (grupoAtual()) {
+    // Em grupo: salva 2 s depois de parar de digitar (o grupo vê logo e a vez é renovada).
+    clearTimeout(temporizadorServidor);
+    temporizadorServidor = setTimeout(() => { temporizadorServidor = null; salvarServidor(); }, 2000);
+    marcarAtividade();
+    return;
+  }
   if (temporizadorServidor) return;
   temporizadorServidor = setTimeout(() => { temporizadorServidor = null; salvarServidor(); }, 60000);
 }
@@ -204,11 +304,11 @@ const contar = () => { const n = palavras($('editor').innerText); $('contagem').
 function prepararFormulario() {
   // Vale o mais recente entre o rascunho deste computador e o do servidor (de outro Chromebook); senão, a entrega já enviada.
   let local = null;
-  try { local = JSON.parse(localStorage.getItem(chaveLocal())) || null; } catch (e) { local = null; }
+  if (!grupoAtual()) { try { local = JSON.parse(localStorage.getItem(chaveLocal())) || null; } catch (e) { local = null; } }
   // Na reescrita: o salvo no servidor, o deste computador, a reescrita já enviada ou o texto original (para corrigir).
   const rw = modo === 'reescrita';
   const enviada = rw ? t.reescrita.entrega : t.entrega;
-  let servidor = rw ? t.reescrita.rascunho : t.rascunho;
+  let servidor = grupoAtual() ? grupoAtual().rascunho : rw ? t.reescrita.rascunho : t.rascunho;
   if (local && servidor) {
     if ((local.em || 0) >= new Date(servidor.atualizado_em).getTime()) servidor = null; else local = null;
   }
@@ -219,6 +319,7 @@ function prepararFormulario() {
   $('editor').innerHTML = base ? limparLocal(base.texto) : '';
   if ($('link')) $('link').value = base ? base.link || '' : '';
   $('rascunho-status').textContent = local ? '📝 Rascunho recuperado deste computador (ainda não enviado).'
+    : servidor && grupoAtual() ? `💾 Última alteração de ${servidor.por} em ${data(servidor.atualizado_em)}.`
     : servidor ? `📝 Trabalho salvo recuperado (${data(servidor.atualizado_em)}). Ainda não enviado.`
     : original ? '📝 O editor começa com o seu texto original: corrija usando o feedback.'
     : rw && enviada ? '📝 Esta é a reescrita que você enviou: atualize se quiser.' : '';
@@ -252,6 +353,7 @@ function prepararFormulario() {
     });
   }
   $('enviar').addEventListener('click', enviar);
+  if (grupoAtual()) iniciarGrupo();
 
   if (t.monitorar && !t.teste) {
     iniciarMonitor((rw ? 'w:' : 't:') + t.id, () => $('aviso-saida'), () => { if ($('link-status')) $('link-status').textContent = '✅ Agora cole o link do trabalho no campo acima.'; });
@@ -282,8 +384,10 @@ async function enviar() {
   if (!d.texto && !d.link) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto ou cole o link do trabalho antes de enviar.'; return; }
   const rw = modo === 'reescrita';
   if (rw && !d.texto) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto antes de enviar a reescrita.'; return; }
-  if (!confirm(rw ? 'Enviar a reescrita? Você poderá atualizar até o professor corrigir.'
-    : t.entrega ? 'Enviar de novo? A versão nova substitui a anterior.' : 'Enviar o trabalho para o professor?')) return;
+  const g = grupoAtual();
+  const doGrupo = g ? ` Vale para todo o grupo: ${g.nomes.join(', ')}.` : '';
+  if (!confirm((rw ? 'Enviar a reescrita? Dá para atualizar até o professor corrigir.'
+    : t.entrega ? 'Enviar de novo? A versão nova substitui a anterior.' : 'Enviar o trabalho para o professor?') + doGrupo)) return;
   $('enviar').disabled = true;
   try {
     const r = await chamar(rw ? 'alunoEnviarReescrita' : 'alunoEnviarTda', t.id, { ...d, saidas: saidasAtuais() });
@@ -292,7 +396,7 @@ async function enviar() {
     zerarSaidas();
     pararMonitor(true);
     t = r;
-    desenhar(`<div class="panel caixa aviso-ok"><b>✅ ${rw ? 'Reescrita enviada!' : 'Trabalho enviado!'}</b> O professor vai corrigir e a correção aparece aqui.</div>`);
+    desenhar(`<div class="panel caixa aviso-ok"><b>✅ ${rw ? 'Reescrita enviada!' : 'Trabalho enviado!'}</b>${g ? ' Vale para todo o grupo.' : ''} O professor vai corrigir e a correção aparece aqui.</div>`);
   } catch (e) {
     $('enviar').disabled = false;
     $('aviso').className = 'aviso-pagina erro';

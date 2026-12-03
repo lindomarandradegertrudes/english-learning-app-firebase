@@ -171,3 +171,13 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .gr-titulo { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; }
 .lista-grupo { margin: 6px 0 0; padding-left: 22px; }
 .lista-grupo li { margin: 3px 0; }
+
+/* TDA em grupo */
+.linha-grupo { background: #E7F5FF; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; }
+.caixa-grupo { border: 2px dashed var(--ink); border-radius: 4px; padding: 8px 12px; margin: 10px 0; background: #F8F9FA; }
+.caixa-grupo p { margin: 4px 0; }
+.vez .btn { font-size: 1rem; padding: 2px 12px; margin-left: 6px; }
+.editor-area.bloqueado { background: #F1F3F5; cursor: not-allowed; }
+.registro { list-style: none; padding: 0; margin: 8px 0; }
+.registro li { border-top: 1px solid #dee2e6; padding: 6px 0; }
+.registro .mais { background: #d3f9d8; } .registro .menos { background: #ffe3e3; text-decoration: line-through; }

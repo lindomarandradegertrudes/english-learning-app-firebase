@@ -2,7 +2,7 @@
  * TDAs (Tarefas de Desempenho Autêntico): o aluno escreve o trabalho (texto formatado + link do Canva), com rascunho
  * salvo no servidor; o professor corrige pela rubrica de 4 níveis e o aluno vê a correção.
  * A nota vai para "respostas" e entra na média do nível com o mesmo peso de um questionário (igual ao app atual).
- * Nesta versão: só individual (TDA em grupo volta com os grupos) e sem anexos (o aluno cola o link do trabalho).
+ * Individual ou em grupo (modo 'grupo': ver equipes.js) e sem anexos (o aluno cola o link do trabalho).
  *
  * A TDA mora em questionarios/{id} com tipo "tda" e tdaJson (abrir, encerrar e excluir são os mesmos dos questionários).
  *   entregas/{tda~email}  { tdaId, email, turma, titulo, texto, formato ('html'|'texto'), link, origem ('online'|'papel'), saidas, enviadoEm, atualizadoEm }
@@ -21,8 +21,13 @@ import { limparHtml, textoPuro, MAX_HTML } from './html.js';
 import { HABILIDADES, catalogoDaSerie } from './habilidades.js';
 import { textoDaEntrega, validarFeedback, LOTE_CORRECAO_IA, MIN_PALAVRAS_IA } from './correcao-ia.js';
 import {
-  reescritaParaAluno, podeReescrever, aberturaReescrita, resumoReescrita, notaTda, feedbackParaAluno,
+  reescritaParaAluno, podeReescrever, aberturaReescrita, resumoReescrita, notaTda, feedbackParaAluno, reescritaAbertaParaGrupo,
 } from './reescritas.js';
+import {
+  ehGrupo, equipeDoAluno, equipeParaEscrever, equipeDoAlunoOuNova, equipesDaTda, estadoEquipe, estadoGrupoNovo,
+  salvarNaEquipe, mudarVez, contribuicoes, historicoDaEquipe,
+} from './equipes.js';
+import { grupoAtualDoAluno } from './grupos.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
@@ -35,7 +40,7 @@ export function validarTda(t, serie) {
   const texto = (v) => String(v == null ? '' : v).trim();
   const lista = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map(texto).filter(Boolean);
   const tda = {
-    modo: 'individual',
+    modo: t.modo === 'grupo' ? 'grupo' : 'individual',
     situacao: texto(t.situacao), produto: texto(t.produto), tarefas: lista(t.tarefas), criterios: lista(t.criterios),
     canva: t.canva !== false,
     // Guardados para a correção com IA (etapa 4): mostrar a versão corrigida e orientações do professor.
@@ -71,7 +76,6 @@ export async function importarTdas(itens) {
     if (!SERIES.includes(t.serie)) throw erro(n + 'informe a "serie" (6º, 7º, 8º ou 9º).');
     let tda;
     try { tda = validarTda(t, t.serie); } catch (e) { throw erro(n + e.message); }
-    if (t.modo === 'grupo') avisos.push(`"${t.titulo || 'TDA'}": era em grupo e entrou como individual (o grupo volta com a etapa dos grupos).`);
     const id = t.id ? String(t.id).replace(/[^\w-]/g, '-').slice(0, 80) : '';
     const ref = id ? col.doc(id) : col.doc();
     const atual = await ref.get();
@@ -84,6 +88,11 @@ export async function importarTdas(itens) {
       if (!tem.empty && antiga && textos(antiga.rubrica) !== textos(tda.rubrica)) {
         avisos.push(`"${t.titulo || 'TDA'}": já tem correções, então a rubrica antiga foi mantida.`);
         tda.rubrica = antiga.rubrica;
+      }
+      // Individual/em grupo só muda enquanto ninguém começou.
+      if (antiga && (antiga.modo || 'individual') !== tda.modo && await jaComecou(ref.id)) {
+        avisos.push(`"${t.titulo || 'TDA'}": alunos já começaram, então continua ${antiga.modo === 'grupo' ? 'em grupo' : 'individual'}.`);
+        tda.modo = antiga.modo || 'individual';
       }
     }
     await ref.set({
@@ -111,7 +120,7 @@ export function correcaoDe(r) {
   try { d = JSON.parse(r.detalheJson || '{}'); } catch (e) { /* sem detalhe */ }
   // percentual = nota da 1ª entrega; vale = a maior entre a TDA e a reescrita (a que entra na média).
   return {
-    pontuacao: r.pontuacao, total: r.total, percentual: notaTda(r), vale: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '',
+    pontuacao: r.pontuacao, total: r.total, percentual: notaTda(r), vale: r.percentual, niveis: d.rubrica || [], comentario: d.comentario || '', ajustado: !!r.ajustado,
     feedback: d.feedback || null, respondido_em: quando(r.respondidoEm),
   };
 }
@@ -160,17 +169,25 @@ export async function alunoAbrirTda(eu, id) {
   const { q } = await lerTda(id);
   if (!eu.professor && (q.serie !== eu.serie || q.status === 'rascunho')) throw erro('Esta TDA não está disponível para você.');
   const chave = idResposta(q.id, eu.email);
-  const [ent, rasc, nota] = await Promise.all([
+  const [ent, rasc, nota, equipe] = await Promise.all([
     db().collection('entregas').doc(chave).get(),
     db().collection('rascunhos').doc(chave).get(),
     db().collection('respostas').doc(chave).get(),
+    !eu.professor && ehGrupo(q) ? equipeDoAluno(q.id, eu.email) : null,
   ]);
+  // Em grupo: o estado do grupo (quem escreve, o texto em comum). Sem equipe ainda: o grupo atual, se não entregou sozinho.
+  let grupo = equipe ? estadoEquipe(equipe, 'tda', eu.email) : null;
+  if (!grupo && !eu.professor && ehGrupo(q) && !ent.exists) {
+    const g = await grupoAtualDoAluno(eu.email, eu.turma);
+    if (g) grupo = estadoGrupoNovo(g);
+  }
   const ab = eu.professor ? { restanteMs: null, ate: '' } : disponivel(q, eu.turma);
   // O aluno vê a versão corrigida só se a TDA permitir; as habilidades do "estudar" vão com o nome.
   const correcao = nota.exists ? feedbackParaAluno(q, correcaoDe(nota.data())) : null;
   const reescrita = nota.exists ? await reescritaParaAluno(q, eu, nota.data()) : null;
   const r = rasc.exists ? rasc.data() : null;
   return {
+    modoTda: q.tda.modo, grupo,
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
     restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva,
     situacao: q.tda.situacao, produto: q.tda.produto, tarefas: q.tda.tarefas, criterios: q.tda.criterios,
@@ -178,7 +195,7 @@ export async function alunoAbrirTda(eu, id) {
     rubrica: correcao ? q.tda.rubrica.map((x) => ({ criterio: x.criterio, n4: x.n4, n3: x.n3, n2: x.n2, n1: x.n1 })) : null,
     correcao, reescrita,
     entrega: entregaPublica(ent.exists ? ent.data() : null),
-    rascunho: r && (r.titulo || r.texto || r.link) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), link: r.link || '', atualizado_em: quando(r.atualizadoEm) } : null,
+    rascunho: grupo ? grupo.rascunho : r && (r.titulo || r.texto || r.link) ? { titulo: r.titulo || '', texto: limparHtml(r.texto), link: r.link || '', atualizado_em: quando(r.atualizadoEm) } : null,
   };
 }
 
@@ -206,6 +223,11 @@ export async function alunoSalvarRascunhoTda(eu, id, dados) {
   if (eu.professor) return { teste: true, salvo_em: horaMin(Date.now()) };
   const { q } = await podeEditar(eu, id);
   const d = lerDados(q, dados);
+  const equipe = await equipeParaEscrever(q, eu);
+  if (equipe) {
+    const e = await salvarNaEquipe(equipe, eu, 'tda', d, 'salvar');
+    return { salvo_em: horaMin(Date.now()), grupo: estadoEquipe(e, 'tda', eu.email) };
+  }
   await db().collection('rascunhos').doc(idResposta(q.id, eu.email)).set({ tdaId: q.id, email: eu.email, ...d, atualizadoEm: new Date() });
   return { salvo_em: horaMin(Date.now()) };
 }
@@ -216,6 +238,24 @@ export async function alunoEnviarTda(eu, id, dados) {
   const { q } = await podeEditar(eu, id);
   const d = lerDados(q, dados);
   if (!d.texto && !d.link) throw erro('Escreva sua resposta ou cole o link do trabalho.');
+  const equipe = await equipeParaEscrever(q, eu);
+  if (equipe) {
+    // A entrega do grupo vale para todos: uma cópia igual para cada integrante (as saídas da tela ficam com quem enviou).
+    const e = await salvarNaEquipe(equipe, eu, 'tda', d, 'enviar');
+    const novas = normalizarSaidas(q.monitorar ? dados && dados.saidas : null);
+    const agora = new Date();
+    await Promise.all(e.membros.map(async (m) => {
+      const ref = db().collection('entregas').doc(idResposta(q.id, m));
+      const atual = await ref.get();
+      const antes = atual.exists && atual.data().saidas ? atual.data().saidas : { vezes: 0, segundos: 0 };
+      await ref.set({
+        tdaId: q.id, email: m, turma: e.turma, ...d, formato: 'html', origem: 'online', equipe: e.id, grupo: e.numero, enviadoPor: eu.email,
+        saidas: m === eu.email ? { vezes: antes.vezes + novas.vezes, segundos: antes.segundos + novas.segundos } : antes,
+        enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
+      });
+    }));
+    return alunoAbrirTda(eu, id);
+  }
   const chave = idResposta(q.id, eu.email);
   const ref = db().collection('entregas').doc(chave);
   const atual = await ref.get();
@@ -232,16 +272,62 @@ export async function alunoEnviarTda(eu, id, dados) {
   return alunoAbrirTda(eu, id);
 }
 
+/**
+ * TDA em grupo: ver o estado (o texto atualiza sozinho para quem não está escrevendo), pegar a vez ou passar a vez.
+ * alvo: 'tda' | 'reescrita'. acao: 'ver' | 'pegar' | 'passar'.
+ */
+export async function alunoGrupoTda(eu, id, alvo, acao) {
+  if (eu.professor) return null;
+  alvo = alvo === 'reescrita' ? 'reescrita' : 'tda';
+  const { q } = await lerTda(id);
+  if (q.serie !== eu.serie || !ehGrupo(q)) throw erro('Esta TDA não é em grupo.');
+  let e = await equipeDoAluno(q.id, eu.email);
+  if (acao === 'pegar') {
+    if (alvo === 'tda') {
+      await podeEditar(eu, id);
+      e = e || await equipeParaEscrever(q, eu);
+    } else {
+      await reescritaAbertaParaGrupo(eu, id);
+    }
+    if (!e) throw erro('Você não está em um grupo nesta TDA: faça o trabalho sozinho.');
+    e = await mudarVez(e, eu, alvo, true);
+  } else if (acao === 'passar' && e) {
+    e = await mudarVez(e, eu, alvo, false);
+  }
+  return e ? estadoEquipe(e, alvo, eu.email) : null;
+}
+
+/** Já há trabalho de aluno nesta TDA (entrega, rascunho ou grupo)? */
+async function jaComecou(tdaId) {
+  const r = await Promise.all(['entregas', 'rascunhos', 'equipes'].map((c) => db().collection(c).where('tdaId', '==', tdaId).limit(1).get()));
+  return r.some((x) => !x.empty);
+}
+
+/** Individual ou em grupo: só enquanto nenhum aluno começou. */
+export async function profModoTda(eu, id, modo) {
+  exigirProfessor(eu);
+  const { ref, q } = await lerTda(id);
+  modo = modo === 'grupo' ? 'grupo' : 'individual';
+  if (q.tda.modo !== modo) {
+    if (await jaComecou(q.id)) throw erro('Alunos já começaram esta TDA: não dá mais para mudar entre individual e em grupo.');
+    await ref.update({ tdaJson: JSON.stringify({ ...q.tda, modo }), atualizadoEm: new Date() });
+  }
+  return profListarTdas(eu);
+}
+
 // ---------- Professor ----------
 
 export async function profListarTdas(eu) {
   exigirProfessor(eu);
-  const [qs, entregas, notas, turmas] = await Promise.all([
+  const [qs, entregas, notas, turmas, rascs, eqs] = await Promise.all([
     db().collection('questionarios').where('tipo', '==', 'tda').get(),
     db().collection('entregas').select('tdaId').get(),
     db().collection('respostas').where('origem', '==', 'tda').select('questionarioId').get(),
     turmasPorSerie(),
+    db().collection('rascunhos').select('tdaId').get(),
+    db().collection('equipes').select('tdaId').get(),
   ]);
+  const comecadas = new Set(entregas.docs.concat(rascs.docs, eqs.docs).map((d) => d.data().tdaId));
   const conta = (snap, campo) => {
     const m = {};
     snap.docs.forEach((d) => { const k = d.data()[campo]; m[k] = (m[k] || 0) + 1; });
@@ -253,7 +339,10 @@ export async function profListarTdas(eu) {
   return qs.docs.map((d) => d.data()).map((q) => {
     const tempo = Number(q.tempo) || 0;
     const aberturas = q.aberturas || {};
+    let modo = 'individual';
+    try { modo = JSON.parse(q.tdaJson || '{}').modo === 'grupo' ? 'grupo' : 'individual'; } catch (e) { /* individual */ }
     return {
+      modo, podeMudarModo: !comecadas.has(q.id),
       id: q.id, tipo: 'tda', serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status || 'rascunho', monitorar: q.monitorar !== false, tempo,
       entregas: nEnt[q.id] || 0, corrigidas: nCor[q.id] || 0,
       turmas: (turmas[q.serie] || []).map((t) => {
@@ -269,13 +358,17 @@ export async function profListarTdas(eu) {
 export async function profResultadosTda(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  const [alunosSnap, ents, notas, rascIa, rwSnap] = await Promise.all([
+  const [alunosSnap, ents, notas, rascIa, rwSnap, equipes, contrib] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
     db().collection('rascunhosIa').where('tdaId', '==', q.id).get(),
     db().collection('reescritas').where('tdaId', '==', q.id).get(),
+    ehGrupo(q) ? equipesDaTda(q.id) : [],
+    ehGrupo(q) ? contribuicoes(q.id) : {},
   ]);
+  const equipeDe = {};
+  equipes.forEach((e) => e.membros.forEach((m) => { equipeDe[m] = e; }));
   const rascunhos = {}, rascunhosRw = {};
   rascIa.docs.forEach((d) => {
     const x = d.data();
@@ -294,7 +387,9 @@ export async function profResultadosTda(eu, id) {
     const correcao = nota[a.email] ? correcaoDe(nota[a.email]) : null;
     const rw = resumoReescrita(rws[a.email], ehTextoIa);
     if (rw) rw.rascunhoIa = !rw.correcao ? rascunhosRw[a.email] || null : null;
+    const eq = equipeDe[a.email];
     return {
+      equipe: eq ? { id: eq.id, numero: eq.numero, nomes: eq.membros.map((m) => eq.nomes[m] || m), escreveu: (contrib[eq.id] || {})[a.email] || { mais: 0, menos: 0, vezes: 0 } } : null,
       podeReescrever: podeReescrever(q, nota[a.email]), reescrita: rw,
       email: a.email, nome: a.nome, turma: a.turma,
       entrega: e ? { titulo: e.titulo || '', link: e.link || '', origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
@@ -338,34 +433,62 @@ async function alunoDaSerie(q, email) {
  * Grava a correção: um nível (1 a 4) por critério e um comentário. Nota = soma ÷ (4 × critérios).
  * feedback (opcional): o feedback detalhado revisado (vindo do rascunho da IA). Publicar apaga o rascunho.
  */
-export async function profCorrigirTda(eu, id, email, niveis, comentario, feedback) {
+/**
+ * Em quem a correção vale: o aluno sozinho ou, na TDA em grupo, todos do grupo (soEste = ajuste só deste aluno).
+ * Devolve [{ email, turma }] dos alunos da série.
+ */
+export async function alvosDaCorrecao(q, email, soEste) {
+  const a = await alunoDaSerie(q, email);
+  if (!ehGrupo(q) || soEste) return { alvos: [a], grupo: ehGrupo(q) && !!(await equipeDoAluno(q.id, a.email)) };
+  const e = await equipeDoAluno(q.id, a.email);
+  if (!e) return { alvos: [a], grupo: false };
+  const snaps = await Promise.all(e.membros.map((m) => db().collection('alunos').doc(m).get()));
+  return { alvos: snaps.filter((s) => s.exists && s.data().serie === q.serie).map((s) => s.data()), grupo: true };
+}
+
+export async function profCorrigirTda(eu, id, email, niveis, comentario, feedback, soEste) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
   const n = q.tda.rubrica.length;
   const lv = (Array.isArray(niveis) ? niveis : []).map(Number);
   if (lv.length !== n || lv.some((v) => ![1, 2, 3, 4].includes(v))) throw erro(`Marque um nível em todos os ${n} critérios.`);
-  const a = await alunoDaSerie(q, email);
+  const { alvos, grupo } = await alvosDaCorrecao(q, email, soEste);
   const fb = validarFeedback(feedback, q);
   const soma = lv.reduce((s, v) => s + v, 0);
-  // Vale a maior nota entre a TDA e a reescrita já corrigida.
-  const rw = await db().collection('reescritas').doc(idResposta(q.id, a.email)).get();
-  const notaRw = rw.exists && rw.data().correcao ? rw.data().correcao.percentual : -1;
-  await db().collection('respostas').doc(idResposta(q.id, a.email)).set({
-    questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n,
-    percentualTda: pct(soma, 4 * n), percentual: Math.max(pct(soma, 4 * n), notaRw),
-    detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) }),
-    origem: 'tda', respondidoEm: new Date(),
-  });
-  await db().collection('rascunhosIa').doc(idResposta(q.id, a.email)).delete();
+  await Promise.all(alvos.map(async (a) => {
+    // Vale a maior nota entre a TDA e a reescrita já corrigida.
+    const rw = await db().collection('reescritas').doc(idResposta(q.id, a.email)).get();
+    const notaRw = rw.exists && rw.data().correcao ? rw.data().correcao.percentual : -1;
+    await db().collection('respostas').doc(idResposta(q.id, a.email)).set({
+      questionarioId: q.id, email: a.email, turma: a.turma, pontuacao: soma, total: 4 * n,
+      percentualTda: pct(soma, 4 * n), percentual: Math.max(pct(soma, 4 * n), notaRw),
+      detalheJson: JSON.stringify({ rubrica: lv, comentario: String(comentario || '').trim().slice(0, 5000), ...(fb ? { feedback: fb } : {}) }),
+      // Em grupo: a nota de um aluno mudada só para ele fica marcada como ajustada.
+      ajustado: !!(grupo && soEste),
+      origem: 'tda', respondidoEm: new Date(),
+    });
+    await db().collection('rascunhosIa').doc(idResposta(q.id, a.email)).delete();
+  }));
   return profResultadosTda(eu, id);
 }
 
 /** Apaga a correção: o aluno volta a poder mexer na entrega (se a TDA estiver aberta) e a nota sai da média. */
-export async function profApagarCorrecaoTda(eu, id, email) {
+export async function profApagarCorrecaoTda(eu, id, email, soEste) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
-  await db().collection('respostas').doc(idResposta(q.id, String(email || '').toLowerCase())).delete();
+  const { alvos } = await alvosDaCorrecao(q, email, soEste);
+  await Promise.all(alvos.map((a) => db().collection('respostas').doc(idResposta(q.id, a.email)).delete()));
   return profResultadosTda(eu, id);
+}
+
+/** Linha do tempo de um grupo: quem escreveu, quando e o que acrescentou/apagou. */
+export async function profHistoricoEquipe(eu, id, equipeId) {
+  exigirProfessor(eu);
+  const { q } = await lerTda(id);
+  const s = await db().collection('equipes').doc(String(equipeId || '')).get();
+  if (!s.exists || s.data().tdaId !== q.id) throw erro('Grupo não encontrado. Clique em ↻ para atualizar.');
+  const e = s.data();
+  return { numero: e.numero, turma: e.turma, membros: e.membros.map((m) => ({ email: m, nome: e.nomes[m] || m })), linhas: await historicoDaEquipe(q.id, e.id) };
 }
 
 /** Entrega no papel: o professor digita o texto do aluno para corrigir no app. Substitui a entrega online, se houver. */
@@ -375,12 +498,18 @@ export async function profEntregaPapel(eu, id, email, titulo, texto) {
   const a = await alunoDaSerie(q, email);
   const t = String(texto || '').replace(/\r\n/g, '\n').trim().slice(0, 20000);
   if (!t) throw erro('Digite o texto da entrega.');
-  const ref = db().collection('entregas').doc(idResposta(q.id, a.email));
-  const atual = await ref.get();
+  // Em grupo: o texto do papel vale para todos do grupo (o grupo é congelado agora, se ainda não estava).
+  const e = await equipeDoAlunoOuNova(q, a);
+  const membros = e ? e.membros : [a.email];
   const agora = new Date();
-  await ref.set({
-    tdaId: q.id, email: a.email, turma: a.turma, titulo: String(titulo || '').trim().slice(0, 200), texto: t, formato: 'texto', link: '',
-    origem: 'papel', saidas: null, enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
-  });
+  await Promise.all(membros.map(async (m) => {
+    const ref = db().collection('entregas').doc(idResposta(q.id, m));
+    const atual = await ref.get();
+    await ref.set({
+      tdaId: q.id, email: m, turma: a.turma, titulo: String(titulo || '').trim().slice(0, 200), texto: t, formato: 'texto', link: '',
+      origem: 'papel', saidas: null, enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
+      ...(e ? { equipe: e.id, grupo: e.numero } : {}),
+    });
+  }));
   return profResultadosTda(eu, id);
 }

@@ -10,7 +10,7 @@
     "dev": "firebase emulators:exec --only auth,firestore --project demo-english-app \"vite\"",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "firebase emulators:exec --only firestore --project demo-english-app \"node --test --test-concurrency=1 tests/casos.test.js tests/alunos.test.js tests/questionarios.test.js tests/tdas.test.js tests/correcao-ia.test.js tests/reescritas.test.js tests/diarias.test.js tests/grupos.test.js\""
+    "test": "firebase emulators:exec --only firestore --project demo-english-app \"node --test --test-concurrency=1 tests/casos.test.js tests/alunos.test.js tests/questionarios.test.js tests/tdas.test.js tests/correcao-ia.test.js tests/reescritas.test.js tests/diarias.test.js tests/grupos.test.js tests/tda-grupo.test.js\""
   },
   "dependencies": {
     "firebase": "^13.4.0",
