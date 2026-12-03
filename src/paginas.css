@@ -155,3 +155,19 @@ input.filtro { font: inherit; font-family: var(--font-body); border: var(--line)
 .barra-bonus i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); opacity: .6; }
 .lista-diarias { margin: 6px 0 0; padding-left: 4px; list-style: none; }
 .lista-diarias li { margin: 3px 0; }
+
+/* Grupos */
+.grupos-grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 18px; }
+.grupo-card { padding: 12px 14px; }
+.grupo-card.excedido { border-color: var(--pop); }
+.grupo-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; }
+.espaco { flex: 1; }
+.alerta-grupo { color: var(--pop); font-weight: 700; margin: 0 0 6px; font-size: .9rem; }
+.composicao { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.membro { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid #dee2e6; font-size: .92rem; }
+.membro .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
+.nivel.sem { background: var(--soft); color: var(--muted); border-color: var(--muted); }
+.gr-titulo { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; }
+.lista-grupo { margin: 6px 0 0; padding-left: 22px; }
+.lista-grupo li { margin: 3px 0; }

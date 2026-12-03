@@ -10,6 +10,7 @@ import * as tdas from './_lib/tdas.js';
 import * as ia from './_lib/correcao-ia.js';
 import * as rw from './_lib/reescritas.js';
 import * as diarias from './_lib/diarias.js';
+import * as grupos from './_lib/grupos.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -70,6 +71,10 @@ const ACOES = {
   profSalvarMarcacoes: diarias.profSalvarMarcacoes,
   profSalvarFaixasDiarias: diarias.profSalvarFaixasDiarias,
   profPlanilhaDiarias: diarias.profPlanilhaDiarias,
+  alunoMeuGrupo: grupos.alunoMeuGrupo,
+  profGruposResumo: grupos.profGruposResumo,
+  profGruposTurma: grupos.profGruposTurma,
+  profSalvarGrupos: grupos.profSalvarGrupos,
 };
 
 export default async function handler(req, res) {

@@ -59,6 +59,13 @@ function cartaoDiarias(d) {
   </div>`;
 }
 
+/** "Meu grupo": só o número e os nomes dos colegas. */
+function cartaoGrupo(g) {
+  if (!g) return '';
+  return `<div class="panel caixa cartao-grupo"><h2>👥 MEU GRUPO · <span class="serie-num">Grupo ${esc(g.numero)}</span></h2>
+    <ul class="lista-grupo">${g.colegas.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+}
+
 /** Questionários que o aluno ainda precisa responder (aparecem antes das missões). */
 function atividades(qs, ts) {
   if (!qs || !qs.length) return blocoTdas(ts);
@@ -68,15 +75,15 @@ function atividades(qs, ts) {
       <span class="info">${q.total} questões${q.ate ? ' · aberto até ' + esc(q.ate) : ''}</span></a>`).join('')}</div>` + blocoTdas(ts);
 }
 
-function desenhar(r, qs, ts, dia) {
+function desenhar(r, qs, ts, dia, grupo) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
   else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
   if (!r.casos.length) {
-    $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
+    $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
     return;
   }
   const series = [...new Set(r.casos.map((c) => c.serie))];
-  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}</h2>
+  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}</h2>
     <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => `
       <a class="panel missao" href="./caso.html?caso=${encodeURIComponent(c.id)}">
         ${selo(c)}<b>${esc(c.titulo)}</b>
@@ -91,8 +98,8 @@ function desenhar(r, qs, ts, dia) {
   mostrarConta(u);
   $('conteudo').innerHTML = '<div class="carregando">LOADING…</div>';
   try {
-    const [r, qs, ts, dia] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null)]);
-    desenhar(r, qs, ts, dia);
+    const [r, qs, ts, dia, grupo] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null)]);
+    desenhar(r, qs, ts, dia, grupo);
   } catch (e) {
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
   }
