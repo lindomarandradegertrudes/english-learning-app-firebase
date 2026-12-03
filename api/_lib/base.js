@@ -66,9 +66,32 @@ export async function quem(req) {
   if (!email || d.email_verified === false) throw erro('Esta conta Google não tem e-mail confirmado.', 403);
   const professor = lista(process.env.PROFESSORES).includes(email);
   const dominios = lista(process.env.DOMINIOS_ALUNOS);
-  if (!professor) {
-    if (!dominios.length) throw erro('O app ainda não foi configurado (falta DOMINIOS_ALUNOS).', 500);
-    if (!dominios.includes(email.split('@')[1])) throw erro('Use a sua conta Google da escola.', 403);
-  }
-  return { email, nome: String(d.name || ''), professor };
+  if (professor) return { email, nome: String(d.name || ''), professor, turma: '', serie: '' };
+  if (!dominios.length) throw erro('O app ainda não foi configurado (falta DOMINIOS_ALUNOS).', 500);
+  if (!dominios.includes(email.split('@')[1])) throw erro('Use a sua conta Google da escola.', 403);
+  const a = await buscarAluno(email);
+  if (!a) throw erro('Seu e-mail ainda não está na lista de alunos. Fale com o professor.', 403);
+  return { email, nome: a.nome, professor: false, turma: a.turma, serie: a.serie };
 }
+
+// ---------- Lista de alunos (coleção "alunos", id = e-mail) ----------
+// Cópia na memória do servidor por 60 s: cada clique do aluno não precisa reler o cadastro.
+// Só guarda quem foi achado: aluno recém-colado na lista entra na hora.
+const ALUNOS = new Map();
+const ALUNOS_MS = 60000;
+
+export async function buscarAluno(email) {
+  const m = ALUNOS.get(email);
+  if (m && m.ate > Date.now()) return m.aluno;
+  const s = await db().collection('alunos').doc(email).get();
+  if (!s.exists) return null;
+  const d = s.data();
+  const aluno = { email, nome: String(d.nome || ''), turma: String(d.turma || ''), serie: String(d.serie || '') };
+  ALUNOS.set(email, { aluno, ate: Date.now() + ALUNOS_MS });
+  return aluno;
+}
+
+/** Depois de mudar a lista: esquece a cópia deste servidor (os outros esquecem em até 60 s). */
+export const esquecerAlunos = () => ALUNOS.clear();
+
+export const dominiosAlunos = () => lista(process.env.DOMINIOS_ALUNOS);

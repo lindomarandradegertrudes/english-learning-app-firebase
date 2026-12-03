@@ -86,12 +86,15 @@ const jogadasDoAluno = async (email) => (await db().collection('jogadas').where(
 
 // ---------- Ações do aluno ----------
 
+/** O aluno vê os casos da série da turma dele e os de "todas" (Trilha Base). O professor vê tudo. */
+const daMinhaSerie = (eu, serie) => eu.professor || serie === SERIE_TODAS || serie === eu.serie;
+
 export async function alunoListarCasos(eu) {
   const col = db().collection('casos').select('id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas');
   const [casos, minhas] = await Promise.all([(eu.professor ? col : col.where('status', '==', 'aberto')).get(), jogadasDoAluno(eu.email)]);
   return {
-    professor: eu.professor, email: eu.email,
-    casos: casos.docs.map((d) => d.data()).map((c) => {
+    professor: eu.professor, email: eu.email, nome: eu.nome || '', turma: eu.turma || '',
+    casos: casos.docs.map((d) => d.data()).filter((c) => daMinhaSerie(eu, c.serie)).map((c) => {
       const m = minhas.filter((j) => j.casoId === c.id).sort((a, b) => a.numero - b.numero);
       const primeira = m[0];
       return {
@@ -104,7 +107,7 @@ export async function alunoListarCasos(eu) {
 
 export async function alunoAbrirCaso(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
-  if (!eu.professor && caso.status !== 'aberto') throw erro('Este caso não está disponível agora.');
+  if (!eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id).sort((a, b) => b.numero - a.numero);
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
@@ -183,7 +186,7 @@ export async function alunoEnviarFinal(eu, jogadaId, texto) {
 /** Começa de novo. Para o aluno, só depois de concluir; a partir da 2ª jogada é treino (não vale nota). */
 export async function alunoNovaJogada(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
-  if (!eu.professor && caso.status !== 'aberto') throw erro('Este caso não está disponível agora.');
+  if (!eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id);
   if (!eu.professor && minhas.some((j) => j.status === 'andamento')) throw erro('Termine a jogada atual primeiro.');
   const numero = minhas.reduce((m, j) => Math.max(m, Number(j.numero) || 0), 0) + 1;

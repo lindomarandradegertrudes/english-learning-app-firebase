@@ -4,6 +4,7 @@
  */
 import { quem, situacaoChave } from './_lib/base.js';
 import * as casos from './_lib/casos.js';
+import * as alunos from './_lib/alunos.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -16,6 +17,9 @@ const ACOES = {
   profImportarCasos: casos.profImportarCasos,
   profStatusCaso: casos.profStatusCaso,
   profExcluirCaso: casos.profExcluirCaso,
+  profListarAlunos: alunos.profListarAlunos,
+  profImportarAlunos: alunos.profImportarAlunos,
+  profExcluirAluno: alunos.profExcluirAluno,
 };
 
 export default async function handler(req, res) {

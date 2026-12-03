@@ -26,4 +26,8 @@ textarea.json { width: 100%; min-height: 180px; font-family: ui-monospace, Conso
 .situacao.aberto { color: var(--go); }
 .aviso-pagina { font-family: var(--font-body); font-weight: 700; margin: 10px 0 0; }
 .aviso-pagina.erro { color: var(--pop); }
+.abas-prof { display: flex; gap: 10px; margin-bottom: 18px; }
+.abas-prof .btn { font-size: 1.3rem; }
+select.filtro { font: inherit; font-family: var(--font-body); border: var(--line); border-radius: 4px; padding: 4px 8px; background: var(--panel); }
+.aviso-pagina ul { margin: 6px 0 0; padding-left: 22px; font-weight: 400; }
 @media (max-width: 640px) { .tabela-prof td.acoes { white-space: normal; } .tabela-prof td.acoes .btn { margin: 4px 4px 0 0; } }

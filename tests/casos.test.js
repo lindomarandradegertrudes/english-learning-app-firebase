@@ -8,8 +8,9 @@ import * as casos from '../api/_lib/casos.js';
 import { db } from '../api/_lib/base.js';
 
 const prof = { email: 'professor@escola.test', professor: true };
-const ana = { email: 'ana@escola.test', professor: false };
-const bia = { email: 'bia@escola.test', professor: false };
+const ana = { email: 'ana@escola.test', professor: false, turma: '7ºA', serie: '7º' };
+const bia = { email: 'bia@escola.test', professor: false, turma: '7ºB', serie: '7º' };
+const caio = { email: 'caio@escola.test', professor: false, turma: '6ºA', serie: '6º' };
 
 const trava = (k, parte) => ({
   titulo: 'Lock ' + k, tipo: 'Grammar', etiquetas: [{ codigo: 'EF07LI15', foco: 'simple past' }], dicas: ['dica 1', 'dica 2'], solucao: 'Solução ' + k,
@@ -58,6 +59,8 @@ test('casos e cadeados (servidor)', async (t) => {
     assert.equal(j.travas.length, 3);
     assert.deepEqual(j.travas.map((x) => x.valor), [34, 33, 33]);
     assert.ok(!JSON.stringify(r.caso).includes('"resposta"'), 'a resposta não vai para o aluno');
+    assert.equal((await casos.alunoListarCasos(caio)).casos.length, 0, 'aluno do 6º não vê caso do 7º');
+    assert.match(await falha(casos.alunoAbrirCaso(caio, 'teste-1')), /não está disponível/);
     assert.ok(!JSON.stringify(r.caso).includes('Solução'), 'a solução só vai depois de abrir o cadeado');
     assert.equal(r.patente.nome, 'Cadet');
     const de2 = await casos.alunoAbrirCaso(ana, 'teste-1');
