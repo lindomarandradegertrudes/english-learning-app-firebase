@@ -5,7 +5,7 @@
  * Cada observação vale de 0 a 1 (questão certa/errada, nível da rubrica ÷ 4, pontos do cadeado ÷ valor) e pesa mais quando é recente:
  * peso = 1 / (1 + dias / 60). Dificuldade = acerto abaixo de 60% com pelo menos 3 itens.
  */
-import { db } from './base.js';
+import { db, erro } from './base.js';
 import { catalogoDaSerie, habilidadeDe } from './habilidades.js';
 
 export const LIMIAR_DIFICULDADE = 60;
@@ -124,4 +124,61 @@ export async function contextoDificuldades(emails) {
 
 export async function perfilDoAluno(email, serie, ctx) {
   return perfilDe(email, serie, ctx || await contextoDificuldades([email]));
+}
+
+// ---------- Painel do professor (parte 3b): mapa da turma, ficha do aluno e grupos de reforço sugeridos ----------
+
+export const TAMANHO_GRUPO_REFORCO = 5;
+const ehProfessor = (eu) => { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); };
+
+/** Turmas com alunos (para o seletor do mapa). */
+export async function profTurmasMapa(eu) {
+  ehProfessor(eu);
+  const s = await db().collection('alunos').select('turma', 'serie').get();
+  const m = new Map();
+  s.docs.forEach((d) => m.set(d.get('turma'), d.get('serie')));
+  return [...m].map(([turma, serie]) => ({ turma, serie })).sort((a, b) => a.serie.localeCompare(b.serie) || a.turma.localeCompare(b.turma));
+}
+
+/** Mapa da turma: aluno × habilidade, média de cada habilidade e grupos de reforço sugeridos. */
+export async function profMapaTurma(eu, turma) {
+  ehProfessor(eu);
+  const alunos = (await db().collection('alunos').where('turma', '==', String(turma || '')).get()).docs.map((d) => d.data())
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (!alunos.length) throw erro('Turma sem alunos.', 400);
+  const serie = alunos[0].serie;
+  const ctx = await contextoDificuldades(alunos.map((a) => a.email));
+  const usadas = new Set();
+  const linhas = alunos.map((a) => {
+    const perfil = perfilDe(a.email, serie, ctx);
+    const celulas = {};
+    perfil.forEach((p) => { celulas[p.id] = { pct: p.pct, n: p.n, dificuldade: p.dificuldade }; usadas.add(p.id); });
+    return { email: a.email, nome: a.nome, celulas, fracas: perfil.filter((p) => p.dificuldade).slice(0, 3).map((p) => p.id) };
+  });
+  const habilidades = catalogoDaSerie(serie).filter((h) => usadas.has(h.id)).map((h) => {
+    const vals = linhas.map((l) => l.celulas[h.id]).filter(Boolean);
+    return {
+      id: h.id, nome: h.nome.replace(/^Base: /, ''), codigo: h.codigo, base: h.codigo === 'BASE' || h.id.startsWith('b-'),
+      media: vals.length ? Math.round((vals.reduce((s, v) => s + v.pct, 0) / vals.length) * 10) / 10 : null, alunos: vals.length,
+    };
+  });
+  // Grupos de reforço: alunos com dificuldade na mesma habilidade (2 ou mais), em grupos de até 5, do mais fraco ao menos fraco.
+  const grupos = habilidades.map((h) => {
+    const com = linhas.filter((l) => l.celulas[h.id] && l.celulas[h.id].dificuldade)
+      .sort((a, b) => a.celulas[h.id].pct - b.celulas[h.id].pct)
+      .map((l) => ({ nome: l.nome, pct: l.celulas[h.id].pct }));
+    const partes = [];
+    for (let i = 0; i < com.length; i += TAMANHO_GRUPO_REFORCO) partes.push(com.slice(i, i + TAMANHO_GRUPO_REFORCO));
+    return { habilidade: h.nome, codigo: h.codigo, total: com.length, grupos: partes };
+  }).filter((g) => g.total >= 2).sort((a, b) => b.total - a.total);
+  return { turma, serie, limiar: LIMIAR_DIFICULDADE, minimo: MIN_ITENS_DIFICULDADE, habilidades, linhas, grupos };
+}
+
+/** Ficha do aluno: todas as habilidades observadas, com a origem dos itens. */
+export async function profFichaHabilidades(eu, email) {
+  ehProfessor(eu);
+  email = String(email || '').toLowerCase();
+  const a = await db().collection('alunos').doc(email).get();
+  if (!a.exists) throw erro('Aluno não encontrado.', 404);
+  return { nome: a.get('nome'), turma: a.get('turma'), email, perfil: await perfilDoAluno(email, a.get('serie')) };
 }

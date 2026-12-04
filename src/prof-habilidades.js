@@ -3,6 +3,7 @@
  * o banco dos treinos de recuperação (cadeados dos casos com etiqueta + exercícios gerados no claude.ai)
  * e o material novo: copiar o pedido, colar a resposta, conferir e liberar.
  */
+import { montarMapa, abrirMapa } from './prof-mapa.js';
 import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
 
@@ -170,6 +171,7 @@ async function carregarSerie() {
 
 export function montarHabilidades(el) {
   el.innerHTML = `
+    <div id="mapa-turma-area"></div>
     <div class="panel caixa">
       <h2>HABILIDADES</h2>
       <p>As habilidades de cada série com a <b>ficha</b> que o aluno lê antes do treino e o <b>banco dos treinos</b> da recuperação: os cadeados dos casos com a etiqueta da habilidade e os exercícios gerados no claude.ai.</p>
@@ -185,6 +187,7 @@ export function montarHabilidades(el) {
     </div>
     <div id="hab-detalhe"></div>`;
 
+  montarMapa($('mapa-turma-area'));
   $('hab-serie').onchange = () => { hb.serie = $('hab-serie').value; aviso(''); carregarSerie(); };
 
   $('hab-importar').onclick = () => acao($('hab-importar'), async () => {
@@ -236,5 +239,6 @@ export function montarHabilidades(el) {
 export function abrirHabilidades() {
   if (abrirHabilidades.feito) return;
   abrirHabilidades.feito = true;
+  abrirMapa();
   carregarSerie();
 }

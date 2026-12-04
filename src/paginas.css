@@ -246,3 +246,22 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .ciclo-topo .vencido { color: #c0392b; font-weight: 700; }
 .ciclo-media { margin: 10px 0 18px; }
 .cartao-reforco h2 { margin-bottom: 4px; }
+/* Mapa da turma (aba HABILIDADES) */
+.hab-mapa { border-collapse: separate; border-spacing: 0; font-size: .85rem; }
+.hab-mapa th, .hab-mapa td { border-bottom: 1px solid #ddd; padding: 5px 6px; text-align: center; white-space: nowrap; }
+.hab-mapa th.nome, .hab-mapa td.nome { position: sticky; left: 0; background: var(--panel); text-align: left; z-index: 1; min-width: 170px; }
+.hab-mapa th.hab { vertical-align: bottom; max-width: 92px; white-space: normal; font-size: .75rem; line-height: 1.2; }
+.hab-mapa th.hab .cod { display: block; color: var(--muted); font-weight: 400; font-size: .68rem; }
+.hab-mapa th.base { background: #fff4e6; }
+.hab-cel { display: inline-block; font-weight: 700; border-radius: 6px; min-width: 44px; padding: 1px 4px; }
+.hab-cel.verde { background: #d3f9d8; color: #2b8a3e; }
+.hab-cel.amarelo { background: #fff3bf; color: #a05a00; }
+.hab-cel.vermelho { background: #ffe3e3; color: #c92a2a; }
+.hab-cel.pouco { background: #f1f3f5; color: #868e96; font-weight: 400; }
+.hab-media td { font-weight: 700; background: #f8f9fa; }
+.hab-aluno { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; color: inherit; text-decoration: underline dotted; text-align: left; }
+.hab-grupo { border: 2px solid var(--ink); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.hab-grupo h3 { margin: 0 0 6px; }
+.hab-grupo .g { display: inline-block; background: #f8f9fa; border-radius: 8px; padding: 4px 10px; margin: 4px 6px 0 0; font-size: .9rem; }
+.hab-barra { height: 10px; border-radius: 99px; background: #eee; overflow: hidden; }
+.hab-barra i { display: block; height: 100%; }
