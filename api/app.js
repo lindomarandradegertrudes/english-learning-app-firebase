@@ -45,7 +45,7 @@ const LEITURA_EQUIPE = new Set([
 
 /** Link de demonstração (modo Aluno teste): só estas ações; as de questionário/TDA/reforço vão para ROTA_DEMO. */
 const DEMO_ACOES = new Set(['demoEstado', 'demoNovoReforco', 'demoRecomecar', 'alunoAbrirCaso', 'alunoVerificar', 'alunoDica', 'alunoEnviarFinal',
-  'alunoNovaJogada', 'alunoMarcarFichasLidas', 'alunoAbrirQuestionario', 'alunoResponder', 'alunoAbrirTda', 'alunoSalvarRascunhoTda', 'alunoEnviarTda', 'alunoAnexoTda',
+  'alunoNovaJogada', 'alunoMarcarFichasLidas', 'alunoFichaHabilidade', 'alunoAbrirQuestionario', 'alunoResponder', 'alunoAbrirTda', 'alunoSalvarRascunhoTda', 'alunoEnviarTda', 'alunoAnexoTda',
   'alunoNovoReforco', 'alunoListarCasos']);
 
 /**
@@ -225,6 +225,7 @@ const ACOES = {
   profLiberarPacote: gerador.profLiberarPacote,
   profExcluirPacote: gerador.profExcluirPacote,
   alunoMarcarFichasLidas: fichas.alunoMarcarFichasLidas,
+  alunoFichaHabilidade: fichas.alunoFichaHabilidade,
   alunoRecuperacaoProximo: treinosRec.alunoRecuperacaoProximo,
   profRelatorioGeral: relatorios.profRelatorioGeral,
   profEvolucaoAluno: relatorios.profEvolucaoAluno,

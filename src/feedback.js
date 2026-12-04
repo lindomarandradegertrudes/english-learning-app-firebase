@@ -35,7 +35,8 @@ export function destacarMudancas(original, corrigida) {
  * rubrica: [{criterio}], niveis: [n], fb: { porques, pontos_fortes, melhorar, estudar:[{habilidade, nome, motivo}], versao_corrigida },
  * original: texto puro que o aluno escreveu (para destacar o que mudou na versão corrigida).
  */
-export function htmlFeedback(rubrica, niveis, fb, original) {
+export function htmlFeedback(rubrica, niveis, fb, original, opcoes) {
+  const botoes = opcoes && opcoes.botoes; // tela do aluno: 📖 Abrir a ficha e 💪 Ir para o Meu reforço
   const porques = rubrica.map((r, i) => ({ r, nivel: niveis[i], porque: (fb.porques || [])[i] })).filter((x) => x.porque);
   const melhorar = (fb.melhorar || []).filter((m) => m.trecho || m.correcao);
   return `
@@ -44,8 +45,9 @@ export function htmlFeedback(rubrica, niveis, fb, original) {
     ${(fb.pontos_fortes || []).length ? `<div class="fb-sec"><h3 class="sub">💪 Pontos fortes</h3><ul>${fb.pontos_fortes.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
     ${melhorar.length ? `<div class="fb-sec"><h3 class="sub">🎯 Abaixo seguem algumas correções:</h3><ul>${melhorar.map((m) =>
       `<li><s>${esc(m.trecho)}</s> → <b>${esc(m.correcao)}</b>${m.explicacao ? `<br><span class="pt">${esc(m.explicacao)}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
-    ${(fb.estudar || []).length ? `<div class="fb-sec"><h3 class="sub">📚 O que estudar</h3><ul>${fb.estudar.map((s) =>
-      `<li><b>${esc(s.nome || s.habilidade)}</b>${s.motivo ? ` <span class="pt">· ${esc(s.motivo)}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${(fb.estudar || []).length ? `<div class="fb-sec"><h3 class="sub">📚 O que estudar</h3><ul class="fb-estudar">${fb.estudar.map((s) =>
+      `<li><b>${esc(s.nome || s.habilidade)}</b>${s.motivo ? ` <span class="pt">· ${esc(s.motivo)}</span>` : ''}${botoes ? ` <button class="btn alt mini" type="button" data-ficha="${esc(s.habilidade)}">📖 Abrir a ficha</button>` : ''}</li>`).join('')}</ul>
+      ${botoes && opcoes.reforco ? '<p><button class="btn" type="button" data-ir-reforco>💪 Ir para o Meu reforço</button></p>' : ''}</div>` : ''}
     ${fb.versao_corrigida ? `<div class="fb-sec"><h3 class="sub">✍️ Seu texto ficaria melhor assim:</h3>
       <p class="pt">Em verde, o que mudou em relação ao que você escreveu.</p>
       <div class="texto-entrega fb-corrigida">${destacarMudancas(original, fb.versao_corrigida)}</div></div>` : ''}`;

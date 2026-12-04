@@ -270,6 +270,15 @@ export async function profExcluirExercicio(eu, exId) {
 
 // ---------- Aluno: fichas lidas ----------
 
+/** Ficha de uma habilidade para o aluno abrir pelo "O que estudar" da TDA corrigida ou pela correção da recuperação (não marca como lida). */
+export async function alunoFichaHabilidade(eu, id) {
+  id = String(id || '');
+  if (!serieDaHabilidade(id)) throw erro('Habilidade não encontrada.');
+  const f = fichaDe(id, await fichasEditadas());
+  if (!f) throw erro('Esta habilidade ainda não tem ficha.');
+  return { id, nome: nomeHabilidade(id), ficha: f };
+}
+
 /** Fichas que o aluno já leu até o fim (nas próximas vezes ficam opcionais, menos na 1ª tentativa da recuperação). */
 export async function fichasLidasDe(email) {
   const s = await db().collection('fichasLidas').doc(String(email)).get();

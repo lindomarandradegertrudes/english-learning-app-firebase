@@ -7,6 +7,12 @@ import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
 import { iniciarMonitor, pararMonitor, saidasAtuais } from './saidas.js';
 import { htmlCorrecaoRec } from './rec-correcao.js';
+import { abrirFicha } from './ficha-janela.js';
+
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-ficha]');
+  if (f) abrirFicha(f.dataset.ficha, f);
+});
 
 const id = new URLSearchParams(location.search).get('id') || '';
 const LETRAS = ['A', 'B', 'C', 'D'];
@@ -101,7 +107,7 @@ function resultado() {
       <p>Fica valendo a maior nota entre a TDA, a reescrita e a recuperação. Veja abaixo a correção de cada questão.</p>
       <p><a class="btn alt" href="${voltar}">← VOLTAR PARA A TDA</a></p>
     </div>
-    ${htmlCorrecaoRec(v.correcao)}
+    ${htmlCorrecaoRec(v.correcao, true)}
     <p><a class="btn alt" href="${voltar}">← VOLTAR PARA A TDA</a></p>`;
 }
 

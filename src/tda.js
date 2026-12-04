@@ -12,6 +12,15 @@ import { iniciarMonitor, pararMonitor, saidasAtuais, zerarSaidas, liberarSaidaPa
 import { enviarArquivo, ACEITA, MAX_ANEXOS } from './anexos.js';
 import { listaAnexosHtml } from './anexos-lista.js';
 import { htmlFeedback, textoPuroHtml } from './feedback.js';
+import { abrirFicha, irParaReforco } from './ficha-janela.js';
+
+// "📚 O que estudar" da correção: abrir a ficha da habilidade ou ir para o Meu reforço (como no app antigo).
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-ficha]');
+  if (f) { abrirFicha(f.dataset.ficha, f); return; }
+  const r = e.target.closest('[data-ir-reforco]');
+  if (r) irParaReforco(r);
+});
 
 const id = new URLSearchParams(location.search).get('id') || '';
 const NIVEL = { 4: 'Nível 4', 3: 'Nível 3', 2: 'Nível 2', 1: 'Nível 1' };
@@ -64,7 +73,7 @@ function corpoCorrecao(c, base) {
         return `<tr><td><b>${esc(r.criterio)}</b></td><td><span class="nivel n${n - 1}">${NIVEL[n] || '—'}</span><div class="pt">${esc(r['n' + n] || '')}</div></td></tr>`;
       }).join('')}</tbody></table></div>
     ${c.comentario ? `<h3 class="sub">💬 Comentário do professor</h3><p class="quebra">${esc(c.comentario)}</p>` : ''}
-    ${c.feedback ? htmlFeedback(t.rubrica, c.niveis, c.feedback, textoDe(base)) : ''}`;
+    ${c.feedback ? htmlFeedback(t.rubrica, c.niveis, c.feedback, textoDe(base), { botoes: true, reforco: !t.teste }) : ''}`;
 }
 
 function correcaoHtml() {
