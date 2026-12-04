@@ -185,3 +185,35 @@ test('Recuperação da TDA', async (t) => {
     for (const a of todos) await db().collection('alunos').doc(a.email).delete();
   });
 });
+
+test('habilidades do JSON do planejamento: { codigo, nome }, nome, código e habilidade nova', async () => {
+  const s = await db().collection('habilidadesExtras').get();
+  await Promise.all(s.docs.map((d) => d.ref.delete()));
+  const { carregarExtras, nomeHabilidade } = await import('../api/_lib/habilidades.js');
+  await carregarExtras(true);
+  const r = await quest.profImportarQuestionarios(prof, JSON.stringify({ serie: '7º', mes: '2027-06', tdas: [{
+    id: 'rc-hab', titulo: 'Health', situacao: 's', produto: 'p', rubrica: [RUB('Language')],
+    habilidades: [{ codigo: 'EF07LI15', nome: 'Simple past tense' }, { codigo: 'EF07LI20', nome: 'Health problems' }, 'EF07LI20', 'Can / could', '7-pronomes'],
+  }] }));
+  const q = (await db().collection('questionarios').doc('rc-hab').get()).data();
+  const habs = JSON.parse(q.tdaJson).habilidades;
+  assert.deepEqual(habs, ['7-past', '7-x-health-problems', '7-can'], 'nome pelas palavras-chave; nova criada; nome exato');
+  assert.ok(r.avisos.some((a) => /O código EF07LI20 tem 2 habilidades/.test(a)), 'código sozinho e ambíguo: avisa');
+  assert.equal(habs.length, 3, 'no máximo 3');
+  assert.ok(r.avisos.some((a) => /Habilidade nova criada no 7º ano: "Health problems"/.test(a)));
+  assert.ok(r.avisos.some((a) => /ficaram as 3 primeiras/.test(a)));
+  assert.equal(nomeHabilidade('7-x-health-problems'), 'Health problems');
+  // Importar de novo não cria outra igual.
+  await quest.profImportarQuestionarios(prof, JSON.stringify({ serie: '7º', mes: '2027-06', tdas: [{
+    id: 'rc-hab', titulo: 'Health', situacao: 's', produto: 'p', rubrica: [RUB('Language')], habilidades: [{ codigo: 'EF07LI20', nome: 'Health problems' }] }] }));
+  assert.equal((await db().collection('habilidadesExtras').get()).size, 1);
+  // Marcar no painel (TDA importada sem habilidades): 1 a 3, só da série.
+  assert.match(await falha(tdas.profHabilidadesTda(prof, 'rc-hab', [])), /pelo menos uma/);
+  assert.match(await falha(tdas.profHabilidadesTda(prof, 'rc-hab', ['7-past', '7-can', '7-pronomes', '7-conectores'])), /no máximo 3/);
+  const res = await tdas.profHabilidadesTda(prof, 'rc-hab', ['7-can', '6-tobe']);
+  assert.deepEqual(res.tda.habilidades, ['7-can']);
+  assert.equal(res.recuperacao.habilidades, 1);
+  await quest.profExcluirQuestionario(prof, 'rc-hab');
+  await db().collection('habilidadesExtras').doc('7-x-health-problems').delete();
+  await carregarExtras(true);
+});

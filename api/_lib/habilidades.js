@@ -2,7 +2,10 @@
  * Catálogo de habilidades por série (Mapa de Progressão / BNCC), copiado do app atual (Habilidades.gs).
  * Usado no "📚 O que estudar" da correção com IA e, depois, nos relatórios de dificuldades.
  * Ordem importa: o primeiro item cujas palavras aparecem no texto vence (itens específicos vêm antes dos gerais).
+ * Habilidades novas (vindas do JSON do planejamento e que não estão aqui) ficam em habilidadesExtras/{id}
+ * { id, serie, nome, codigo, chaves, criadoEm } e entram no fim do catálogo da série (carregarExtras).
  */
+import { db } from './base.js';
 export const HABILIDADES = {
   '6º': [
     { id: '6-genitivo', nome: "Genitive 's", codigo: 'EF06LI22', chaves: ["genitive", "'s", 'genitivo', 'caso possessivo'] },
@@ -112,4 +115,74 @@ export function nomeHabilidade(id) {
     if (h) return h.nome.replace(/^Base: /, '');
   }
   return id;
+}
+
+// ---------- Habilidades novas (criadas ao importar a TDA) ----------
+
+export const MAX_HABILIDADES_TDA = 3;
+const FIXAS = Object.fromEntries(Object.entries(HABILIDADES).map(([k, v]) => [k, v.slice()]));
+let extrasLidasEm = 0;
+
+/** Junta as habilidades novas ao catálogo (no fim da série). Relê no máximo a cada 60 s (ou já, com forcar). */
+export async function carregarExtras(forcar) {
+  if (!forcar && Date.now() - extrasLidasEm < 60000) return;
+  const s = await db().collection('habilidadesExtras').get();
+  const porSerie = {};
+  s.docs.forEach((d) => {
+    const x = d.data();
+    (porSerie[x.serie] = porSerie[x.serie] || []).push({ id: x.id, nome: x.nome, codigo: x.codigo || '', chaves: x.chaves && x.chaves.length ? x.chaves : [x.nome], extra: true });
+  });
+  Object.keys(FIXAS).forEach((serie) => { HABILIDADES[serie] = FIXAS[serie].concat(porSerie[serie] || []); });
+  extrasLidasEm = Date.now();
+}
+
+async function criarHabilidade(serie, nome, codigo) {
+  nome = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const igual = (HABILIDADES[serie] || []).find((h) => semAcento(h.nome) === semAcento(nome));
+  if (igual) return igual.id;
+  const base = serie.charAt(0) + '-x-' + (semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'hab');
+  const existe = (id) => Object.values(HABILIDADES).some((l) => l.some((h) => h.id === id));
+  let id = base;
+  for (let n = 2; existe(id); n++) id = base + '-' + n;
+  const h = { id, serie, nome, codigo: String(codigo || '').replace(/\s+/g, '').toUpperCase().slice(0, 20), chaves: [nome], criadoEm: new Date() };
+  await db().collection('habilidadesExtras').doc(id).set(h);
+  HABILIDADES[serie] = (HABILIDADES[serie] || []).concat({ id, nome, codigo: h.codigo, chaves: [nome], extra: true });
+  return id;
+}
+
+/**
+ * Habilidades vindas do JSON da TDA (planejamento): id, nome ou código BNCC, ou { nome, codigo } (igual ao app atual).
+ * Acha no catálogo da série; o que não existir e tiver nome é criado como habilidade nova. Devolve { ids (até 3), avisos }.
+ */
+export async function resolverHabilidadesJson(serie, lista) {
+  await carregarExtras();
+  const ids = [], avisos = [];
+  for (const item of (Array.isArray(lista) ? lista : lista ? [lista] : [])) {
+    const obj = item && typeof item === 'object' ? item : { texto: String(item || '') };
+    const texto = String(obj.id || obj.nome || obj.texto || '').trim();
+    const codigo = String(obj.codigo || (/^EF\d{2}LI\d{2}/i.test(texto) ? texto : '')).trim().toUpperCase();
+    const cat = HABILIDADES[serie] || [];
+    let h = cat.find((x) => x.id === texto) || cat.find((x) => texto && semAcento(x.nome) === semAcento(texto));
+    // Com nome: acha pelas palavras-chave da habilidade (ex.: "Simple past tense" → Simple past). O código sozinho
+    // não basta, porque vários conteúdos dividem o mesmo código BNCC ("Should" não é "Can / could").
+    if (!h && obj.nome) {
+      const k = habilidadeDe(serie, obj.nome);
+      if (k && k.id.charAt(0) !== 'b') h = k;
+    }
+    if (!h && codigo && !obj.nome) {
+      const doCodigo = cat.filter((x) => x.codigo.toUpperCase() === codigo);
+      if (doCodigo.length === 1) h = doCodigo[0];
+      else if (doCodigo.length > 1 && !obj.nome) { avisos.push(`O código ${codigo} tem ${doCodigo.length} habilidades no ${serie} ano: use o nome.`); continue; }
+    }
+    if (!h) {
+      const nome = String(obj.nome || (codigo ? '' : texto)).trim();
+      if (!nome) { if (codigo) avisos.push(`Habilidade ${codigo} não encontrada no ${serie} ano.`); continue; }
+      const id = await criarHabilidade(serie, nome, codigo);
+      avisos.push(`Habilidade nova criada no ${serie} ano: "${nome}"${codigo ? ' (' + codigo + ')' : ''}.`);
+      h = { id };
+    }
+    if (!ids.includes(h.id)) ids.push(h.id);
+  }
+  if (ids.length > MAX_HABILIDADES_TDA) avisos.push(`A TDA veio com ${ids.length} habilidades: ficaram as ${MAX_HABILIDADES_TDA} primeiras.`);
+  return { ids: ids.slice(0, MAX_HABILIDADES_TDA), avisos };
 }

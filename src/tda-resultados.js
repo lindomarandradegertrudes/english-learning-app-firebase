@@ -337,6 +337,19 @@ function editorPacote() {
   </div>`;
 }
 
+/** 🎯 Habilidades que a TDA cobra (1 a 3): montam a recuperação. Sem nenhuma, o painel pede para marcar. */
+function blocoHabilidades(info) {
+  const cat = dados.ia.habilidades.filter((h) => !/^b-/.test(h.id));
+  const marcadas = cat.filter((h) => h.daTda);
+  return `<h3 class="sub">🎯 Habilidades da TDA</h3>
+    ${info.habilidades ? `<p>${marcadas.map((h) => `<span class="chip-ia">${esc(h.nome)}</span>`).join(' ')}</p>`
+      : '<p class="aviso-pagina erro">Esta TDA ainda não tem habilidades marcadas. Marque de 1 a 3 abaixo (o que a TDA realmente cobra): a recuperação é montada com elas.</p>'}
+    <details${info.habilidades ? '' : ' open'}><summary>${info.habilidades ? 'Mudar as habilidades' : 'Marcar as habilidades'}</summary>
+      <p class="chips">${cat.map((h) => `<label class="opcao"><input type="checkbox" data-rec-hab="${esc(h.id)}"${h.daTda ? ' checked' : ''}> ${esc(h.nome)}</label>`).join('')}</p>
+      <p><button class="btn" type="button" data-rec="salvar-habs">Salvar habilidades</button></p>
+    </details>`;
+}
+
 function painelRecuperacao() {
   const info = dados.recuperacao;
   const lista = daTurma().filter((a) => a.recuperacao || (a.correcao && a.correcao.vale < 100));
@@ -349,7 +362,7 @@ function painelRecuperacao() {
     <p class="pt">Para quem ficou abaixo de 10 (contando a reescrita). Você indica quem faz e libera na aula, por aluno, por 1 hora.
       São 10 atividades de 1 ponto (sorteadas do pacote), uma resposta por questão, sem dicas; se a liberação acabar ou você encerrar, o que faltou vale zero.
       Vale a maior nota entre a TDA, a reescrita e a recuperação.</p>
-    ${!info.habilidades ? '<p class="aviso-pagina erro">Esta TDA não tem habilidades marcadas: importe a TDA de novo com "habilidades" no JSON para poder montar a recuperação.</p>' : ''}
+    ${blocoHabilidades(info)}
     <h3 class="sub">📦 Pacote de questões</h3>
     <p>${p ? `<b>${p.questoes} questões</b> <span class="pt">· importado ${esc(data(p.criado_em))}${p.editado_em ? ' · editado ' + esc(data(p.editado_em)) : ''}</span>` : '<span class="pt">Ainda sem pacote. Sem ele, o aluno liberado vê "o professor está preparando as atividades".</span>'}</p>
     ${info.habilidades ? `<p class="linha-turma"><button class="btn${p ? ' alt' : ''}" type="button" data-rec="copiar">📋 Copiar pedido</button>
@@ -581,6 +594,12 @@ function proximo(depoisDe, rw) {
         if (acao === 'encerrar' && !confirm(`Encerrar a recuperação de ${nomes(marcados)}? Quem estiver no meio fecha agora: as questões que faltarem valem zero.`)) return;
         const ok = { indicar: '✅ Indicado(s) para a recuperação.', liberar: '▶ Recuperação liberada por 1 hora.', encerrar: '⏹ Recuperação encerrada.', tirar: 'Indicação retirada.' }[acao];
         rodar(async () => { dados = await chamar(fn, id, marcados); if (acao !== 'indicar') rec.marcados.clear(); desenhar(); }, ok);
+        return;
+      }
+      if (acao === 'salvar-habs') {
+        const ids = [...document.querySelectorAll('[data-rec-hab]:checked')].map((c) => c.dataset.recHab);
+        if (ids.length > 3) { aviso('Marque no máximo 3 habilidades.', true); return; }
+        rodar(async () => { dados = await chamar('profHabilidadesTda', id, ids); rec.pedido = ''; desenhar(); rec.pedido = await chamar('profPedidoRecuperacao', id); }, '🎯 Habilidades da TDA salvas.');
         return;
       }
       if (acao === 'copiar') {

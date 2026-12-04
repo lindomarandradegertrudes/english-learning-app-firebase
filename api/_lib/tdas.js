@@ -18,7 +18,7 @@ import {
   TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
 } from './questionarios.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
-import { HABILIDADES, catalogoDaSerie } from './habilidades.js';
+import { HABILIDADES, catalogoDaSerie, resolverHabilidadesJson, MAX_HABILIDADES_TDA } from './habilidades.js';
 import { textoDaEntrega, validarFeedback, LOTE_CORRECAO_IA, MIN_PALAVRAS_IA } from './correcao-ia.js';
 import {
   reescritaParaAluno, podeReescrever, aberturaReescrita, resumoReescrita, notaTda, feedbackParaAluno, reescritaAbertaParaGrupo,
@@ -76,8 +76,11 @@ export async function importarTdas(itens) {
   for (const [i, t] of escolhidas.entries()) {
     const n = `TDA ${i + 1}${t.titulo ? ' ("' + t.titulo + '")' : ''}: `;
     if (!SERIES.includes(t.serie)) throw erro(n + 'informe a "serie" (6º, 7º, 8º ou 9º).');
+    // Habilidades do planejamento ({ codigo, nome }, nome, código ou id): acha no catálogo ou cria a habilidade nova.
+    const habs = await resolverHabilidadesJson(t.serie, t.habilidades);
+    habs.avisos.forEach((a) => avisos.push(`"${t.titulo || 'TDA'}": ${a}`));
     let tda;
-    try { tda = validarTda(t, t.serie); } catch (e) { throw erro(n + e.message); }
+    try { tda = validarTda({ ...t, habilidades: habs.ids }, t.serie); } catch (e) { throw erro(n + e.message); }
     const id = t.id ? String(t.id).replace(/[^\w-]/g, '-').slice(0, 80) : '';
     const ref = id ? col.doc(id) : col.doc();
     const atual = await ref.get();
@@ -484,6 +487,18 @@ export async function profApagarCorrecaoTda(eu, id, email, soEste) {
   const { alvos } = await alvosDaCorrecao(q, email, soEste);
   await Promise.all(alvos.map((a) => db().collection('respostas').doc(idResposta(q.id, a.email)).delete()));
   await removerRecuperacoesNaoIniciadas(q.id, alvos.map((a) => a.email));
+  return profResultadosTda(eu, id);
+}
+
+/** Marca as habilidades que a TDA cobra (1 a 3, do catálogo da série): montam a recuperação e o "o que estudar". */
+export async function profHabilidadesTda(eu, id, ids) {
+  exigirProfessor(eu);
+  const { ref, q } = await lerTda(id);
+  const validas = (HABILIDADES[q.serie] || []).map((h) => h.id);
+  const lista = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter((h) => validas.includes(h));
+  if (!lista.length) throw erro('Marque pelo menos uma habilidade.');
+  if (lista.length > MAX_HABILIDADES_TDA) throw erro(`Marque no máximo ${MAX_HABILIDADES_TDA} habilidades.`);
+  await ref.update({ tdaJson: JSON.stringify({ ...q.tda, habilidades: lista }), atualizadoEm: new Date() });
   return profResultadosTda(eu, id);
 }
 

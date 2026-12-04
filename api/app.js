@@ -12,6 +12,7 @@ import * as rw from './_lib/reescritas.js';
 import * as diarias from './_lib/diarias.js';
 import * as grupos from './_lib/grupos.js';
 import * as rec from './_lib/recuperacoes.js';
+import { carregarExtras } from './_lib/habilidades.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -76,6 +77,7 @@ const ACOES = {
   alunoGrupoTda: tdas.alunoGrupoTda,
   profModoTda: tdas.profModoTda,
   profHistoricoEquipe: tdas.profHistoricoEquipe,
+  profHabilidadesTda: tdas.profHabilidadesTda,
   profGruposResumo: grupos.profGruposResumo,
   profGruposTurma: grupos.profGruposTurma,
   profSalvarGrupos: grupos.profSalvarGrupos,
@@ -104,7 +106,7 @@ export default async function handler(req, res) {
     const corpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const fn = Object.prototype.hasOwnProperty.call(ACOES, corpo.acao) ? ACOES[corpo.acao] : null;
     if (!fn) return res.status(400).json({ ok: false, erro: 'Ação desconhecida.' });
-    const eu = await quem(req);
+    const [eu] = await Promise.all([quem(req), carregarExtras()]); // habilidades novas no catálogo (relidas a cada 60 s)
     const r = await fn(eu, ...(Array.isArray(corpo.args) ? corpo.args : []));
     return res.status(200).json({ ok: true, r });
   } catch (e) {
