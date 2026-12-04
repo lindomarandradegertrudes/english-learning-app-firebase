@@ -13,6 +13,7 @@ import * as diarias from './_lib/diarias.js';
 import * as grupos from './_lib/grupos.js';
 import * as rec from './_lib/recuperacoes.js';
 import { carregarExtras } from './_lib/habilidades.js';
+import * as fichas from './_lib/fichas.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -95,6 +96,14 @@ const ACOES = {
   profSalvarPacoteRec: rec.profSalvarPacoteRec,
   profApagarPacoteRec: rec.profApagarPacoteRec,
   profRespostasRecuperacao: rec.profRespostasRecuperacao,
+  profHabilidades: fichas.profHabilidades,
+  profSalvarFicha: fichas.profSalvarFicha,
+  profRestaurarFicha: fichas.profRestaurarFicha,
+  profPedidoMaterialHabilidade: fichas.profPedidoMaterialHabilidade,
+  profImportarMaterialHabilidade: fichas.profImportarMaterialHabilidade,
+  profExerciciosHabilidade: fichas.profExerciciosHabilidade,
+  profLiberarMaterialHabilidade: fichas.profLiberarMaterialHabilidade,
+  profExcluirExercicio: fichas.profExcluirExercicio,
 };
 
 export default async function handler(req, res) {

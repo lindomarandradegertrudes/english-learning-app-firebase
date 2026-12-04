@@ -193,3 +193,12 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .pacote-q textarea, .pacote-q input[type=text] { width: 100%; box-sizing: border-box; }
 .pacote-q .linha-op { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .rec-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+/* Aba HABILIDADES */
+.tabela-prof tr.sel td { background: var(--soft); }
+.btn.mini { padding: 2px 10px; font-size: .8rem; }
+.ficha-prof { border: 2px solid var(--muted); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.ficha-prof textarea { font: inherit; font-weight: 400; padding: 6px; border: 2px solid var(--muted); border-radius: 6px; }
+.ex-prof { border-top: 1px dashed var(--muted); padding: 6px 0; }
+.ex-prof .apoio { white-space: pre-wrap; background: var(--soft); border-left: 4px solid var(--blue); padding: 6px 10px; }
+.ex-prof ul { margin: 4px 0; }

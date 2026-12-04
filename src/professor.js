@@ -4,6 +4,7 @@ import { chamar } from './servidor.js';
 import { montarQuestionarios, abrirQuestionarios, montarTdas, abrirTdas } from './prof-questionarios.js';
 import { montarDiarias, abrirDiarias } from './prof-diarias.js';
 import { montarGrupos, abrirGrupos } from './prof-grupos.js';
+import { montarHabilidades, abrirHabilidades } from './prof-habilidades.js';
 
 let casos = [];
 let alunos = [];
@@ -71,24 +72,26 @@ async function abrirAlunos() {
 
 function mostrarAba(qual) {
   document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('alt', b.dataset.aba !== qual));
-  ['casos', 'questionarios', 'tdas', 'diarias', 'grupos', 'alunos'].forEach((k) => { $('aba-' + k).hidden = qual !== k; });
+  ['casos', 'questionarios', 'tdas', 'diarias', 'grupos', 'habilidades', 'alunos'].forEach((k) => { $('aba-' + k).hidden = qual !== k; });
   history.replaceState(null, '', qual === 'casos' ? location.pathname : '#' + qual);
   if (qual === 'alunos') abrirAlunos();
   if (qual === 'questionarios') abrirQuestionarios();
   if (qual === 'tdas') abrirTdas();
   if (qual === 'diarias') abrirDiarias();
   if (qual === 'grupos') abrirGrupos();
+  if (qual === 'habilidades') abrirHabilidades();
 }
 
 (async () => {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./">Missões</a>');
   $('conteudo').innerHTML = `
-    <nav class="abas-prof"><button class="btn" type="button" data-aba="casos">CASOS</button><button class="btn alt" type="button" data-aba="questionarios">QUESTIONÁRIOS</button><button class="btn alt" type="button" data-aba="tdas">TDAs</button><button class="btn alt" type="button" data-aba="diarias">DIÁRIAS</button><button class="btn alt" type="button" data-aba="grupos">GRUPOS</button><button class="btn alt" type="button" data-aba="alunos">ALUNOS</button></nav>
+    <nav class="abas-prof"><button class="btn" type="button" data-aba="casos">CASOS</button><button class="btn alt" type="button" data-aba="questionarios">QUESTIONÁRIOS</button><button class="btn alt" type="button" data-aba="tdas">TDAs</button><button class="btn alt" type="button" data-aba="diarias">DIÁRIAS</button><button class="btn alt" type="button" data-aba="grupos">GRUPOS</button><button class="btn alt" type="button" data-aba="habilidades">HABILIDADES</button><button class="btn alt" type="button" data-aba="alunos">ALUNOS</button></nav>
     <div id="aba-questionarios" hidden></div>
     <div id="aba-tdas" hidden></div>
     <div id="aba-diarias" hidden></div>
     <div id="aba-grupos" hidden></div>
+    <div id="aba-habilidades" hidden></div>
     <div id="aba-alunos" hidden>
     <div class="panel caixa">
       <h2>IMPORTAR ALUNOS</h2>
@@ -124,8 +127,9 @@ function mostrarAba(qual) {
   montarTdas($('aba-tdas'));
   montarDiarias($('aba-diarias'));
   montarGrupos($('aba-grupos'));
+  montarHabilidades($('aba-habilidades'));
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
-  if (['#alunos', '#questionarios', '#tdas', '#diarias', '#grupos'].includes(location.hash)) mostrarAba(location.hash.slice(1));
+  if (['#alunos', '#questionarios', '#tdas', '#diarias', '#grupos', '#habilidades'].includes(location.hash)) mostrarAba(location.hash.slice(1));
 
   $('salvar-faixas').onclick = () => acao($('salvar-faixas'), async () => {
     await chamar('profSalvarFaixas', { faixaBasico: $('faixa-b').value, faixaIntermediario: $('faixa-i').value, faixaAvancado: $('faixa-a').value });
