@@ -136,7 +136,12 @@ export async function carregarExtras(forcar) {
   extrasLidasEm = Date.now();
 }
 
-export async function criarHabilidade(serie, nome, codigo) {
+/** Palavras-chave: texto separado por vírgula, ponto e vírgula ou linha (ou lista). Até 12; sem nenhuma, vale o nome. */
+export function chavesDe(v) {
+  return (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/)).map((c) => String(c).trim().slice(0, 40)).filter(Boolean).slice(0, 12);
+}
+
+export async function criarHabilidade(serie, nome, codigo, chaves) {
   nome = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const igual = (HABILIDADES[serie] || []).find((h) => semAcento(h.nome) === semAcento(nome));
   if (igual) return igual.id;
@@ -144,9 +149,10 @@ export async function criarHabilidade(serie, nome, codigo) {
   const existe = (id) => Object.values(HABILIDADES).some((l) => l.some((h) => h.id === id));
   let id = base;
   for (let n = 2; existe(id); n++) id = base + '-' + n;
-  const h = { id, serie, nome, codigo: String(codigo || '').replace(/\s+/g, '').toUpperCase().slice(0, 20), chaves: [nome], criadoEm: new Date() };
+  const ks = chavesDe(chaves);
+  const h = { id, serie, nome, codigo: String(codigo || '').replace(/\s+/g, '').toUpperCase().slice(0, 20), chaves: ks.length ? ks : [nome], criadoEm: new Date() };
   await db().collection('habilidadesExtras').doc(id).set(h);
-  HABILIDADES[serie] = (HABILIDADES[serie] || []).concat({ id, nome, codigo: h.codigo, chaves: [nome], extra: true });
+  HABILIDADES[serie] = (HABILIDADES[serie] || []).concat({ id, nome, codigo: h.codigo, chaves: h.chaves, extra: true });
   return id;
 }
 

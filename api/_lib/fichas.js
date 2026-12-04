@@ -11,7 +11,7 @@
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import { db, erro } from './base.js';
-import { HABILIDADES, habilidadeDe, nomeHabilidade, semAcento } from './habilidades.js';
+import { HABILIDADES, habilidadeDe, nomeHabilidade, semAcento, carregarExtras, criarHabilidade } from './habilidades.js';
 import { FICHAS_PADRAO, ALIAS_FICHAS } from './fichas-padrao.js';
 import { extrairJson } from './correcao-ia.js';
 import { SERIES } from './regras.js';
@@ -98,7 +98,7 @@ async function listaDaSerie(serie) {
   return (HABILIDADES[serie] || []).map((h) => {
     const meus = exs.filter((x) => x.hab === h.id);
     return {
-      id: h.id, nome: h.nome.replace(/^Base: /, ''), codigo: h.codigo, extra: !!h.extra,
+      id: h.id, nome: h.nome.replace(/^Base: /, ''), codigo: h.codigo, extra: !!h.extra, chaves: h.extra ? h.chaves || [] : undefined,
       ficha: fichaDe(h.id, editadas), editada: !!editadas[h.id], temPadrao: !!(FICHAS_PADRAO[h.id] || ALIAS_FICHAS[h.id]), atualizado_em: editadas[h.id] ? editadas[h.id].atualizado_em : '',
       compartilhada: !editadas[h.id] && !FICHAS_PADRAO[h.id] && ALIAS_FICHAS[h.id] ? serieDaHabilidade(ALIAS_FICHAS[h.id]) + ' ano' : '',
       cadeadosCasos: casos.filter((x) => x.hab === h.id).length,
@@ -112,6 +112,38 @@ export async function profHabilidades(eu, serie) {
   serie = String(serie || '');
   if (!SERIES_ABA.includes(serie)) throw erro('Escolha a série.');
   return { serie, habilidades: await listaDaSerie(serie) };
+}
+
+// ---------- Catálogo: habilidades criadas pelo professor (como no app antigo) ----------
+
+/** Cria uma habilidade na série (nome, código BNCC e palavras-chave opcionais). Com o mesmo nome de uma existente, só a devolve. */
+export async function profCriarHabilidade(eu, dados) {
+  exigirProfessor(eu);
+  dados = dados || {};
+  const serie = String(dados.serie || '');
+  if (!SERIES.includes(serie)) throw erro('Escolha a série da habilidade (6º ao 9º).');
+  const nome = String(dados.nome || '').replace(/\s+/g, ' ').trim();
+  if (nome.length < 3) throw erro('Dê um nome à habilidade (ex.: "Should / shouldn’t").');
+  await carregarExtras(true);
+  const antes = new Set((HABILIDADES[serie] || []).map((h) => h.id));
+  const id = await criarHabilidade(serie, nome, dados.codigo, dados.chaves);
+  return { id, nova: !antes.has(id), ...(await profHabilidades(eu, serie)) };
+}
+
+/** Exclui uma habilidade criada pelo professor (as do Mapa não). Não exclui se alguma TDA usa. Fichas, exercícios e notas ficam guardados. */
+export async function profExcluirHabilidade(eu, id) {
+  exigirProfessor(eu);
+  id = String(id || '');
+  const ref = db().collection('habilidadesExtras').doc(id);
+  const s = await ref.get();
+  if (!s.exists) throw erro('Só dá para excluir habilidades criadas por você.');
+  const serie = s.get('serie');
+  const tdas = (await db().collection('questionarios').where('tipo', '==', 'tda').get()).docs.map((d) => d.data())
+    .filter((q) => { try { return (JSON.parse(q.tdaJson || 'null') || {}).habilidades.includes(id); } catch (e) { return false; } });
+  if (tdas.length) throw erro(`Esta habilidade está marcada em ${tdas.length} TDA(s) (ex.: "${tdas[0].titulo}"). Desmarque no editor antes de excluir.`);
+  await ref.delete();
+  await carregarExtras(true);
+  return profHabilidades(eu, serie);
 }
 
 export async function profSalvarFicha(eu, id, ficha) {

@@ -218,6 +218,8 @@ const ACOES = {
   profExerciciosHabilidade: fichas.profExerciciosHabilidade,
   profLiberarMaterialHabilidade: fichas.profLiberarMaterialHabilidade,
   profExcluirExercicio: fichas.profExcluirExercicio,
+  profCriarHabilidade: fichas.profCriarHabilidade,
+  profExcluirHabilidade: fichas.profExcluirHabilidade,
   profGeradorOpcoes: gerador.profGeradorOpcoes,
   profMontarPedido: gerador.profMontarPedido,
   profImportarGerado: gerador.profImportarGerado,

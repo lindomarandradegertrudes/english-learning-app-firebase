@@ -194,3 +194,7 @@ dialog.ficha-janela::backdrop { background: rgba(20, 24, 40, .45); }
 .ficha-janela .fx-op.certo { background: #2b8a3e; color: #fff; border-color: #2b8a3e; } .ficha-janela .fx-op.errado { background: #ffb3b3; }
 .btn.mini { padding: 3px 10px; font-size: .82rem; }
 .fb-estudar li { margin: 4px 0; }
+
+/* Aba Habilidades: criar habilidade */
+.hab-nova { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--borda); }
+.hab-nova h3 { margin: 0 0 4px; }

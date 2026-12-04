@@ -48,15 +48,16 @@ function seloFicha(h) {
 
 function desenharLista() {
   const linhas = hb.lista.map((h) => `<tr${h.id === hb.aberta ? ' class="sel"' : ''}>
-      <td><b>${esc(h.nome)}</b><br><span class="pt">${esc(h.codigo || '')}${h.extra ? ' · nova' : ''}</span></td>
+      <td><b>${esc(h.nome)}</b><br><span class="pt">${esc(h.codigo || '')}${h.extra ? ' · nova' : ''}${h.extra && (h.chaves || []).length ? ' · 🔑 ' + h.chaves.map(esc).join(', ') : ''}</span></td>
       <td>${seloFicha(h)}</td>
       <td>${h.cadeadosCasos}</td>
       <td>${h.liberados}${h.ocultos ? ` <span class="pt">(+${h.ocultos} oculto${h.ocultos > 1 ? 's' : ''})</span>` : ''}</td>
-      <td><button class="btn ${h.id === hb.aberta ? '' : 'alt'} mini" type="button" data-hab-abrir="${esc(h.id)}">${h.id === hb.aberta ? 'Aberta' : 'Abrir'}</button></td>
+      <td class="acoes"><button class="btn ${h.id === hb.aberta ? '' : 'alt'} mini" type="button" data-hab-abrir="${esc(h.id)}">${h.id === hb.aberta ? 'Aberta' : 'Abrir'}</button>${h.extra ? ` <button class="btn alt mini" type="button" data-hab-excluir-hab="${esc(h.id)}" title="Excluir esta habilidade criada por você">🗑</button>` : ''}</td>
     </tr>`).join('');
   $('hab-lista').innerHTML = hb.lista.length ? `<div class="table-wrap"><table class="tabela-prof">
       <thead><tr><th>Habilidade</th><th>Ficha</th><th>Cadeados dos casos</th><th>Exercícios liberados</th><th></th></tr></thead>
       <tbody>${linhas}</tbody></table></div>` : '<p>Nenhuma habilidade nesta série.</p>';
+  $('hab-nova-area').hidden = hb.serie === 'base';
 }
 
 // ---------- Detalhe da habilidade ----------
@@ -178,6 +179,16 @@ export function montarHabilidades(el) {
       <p class="linha-turma"><label>Série <select class="filtro" id="hab-serie">${SERIES.map(([v, t]) => `<option value="${v}"${v === hb.serie ? ' selected' : ''}>${t}</option>`).join('')}</select></label></p>
       <div class="aviso-pagina" id="aviso-hab" aria-live="polite"></div>
       <div id="hab-lista"></div>
+      <div id="hab-nova-area" class="hab-nova">
+        <h3>➕ Nova habilidade nesta série</h3>
+        <p class="pt">O catálogo já traz as habilidades do Mapa. Crie as que faltarem: elas aparecem no editor da TDA, na recuperação, no Meu reforço, nas fichas, na correção com IA e no gerador de casos.
+          As <b>palavras-chave</b> (opcional, separadas por vírgula) ligam questões e exercícios à habilidade (ex.: <code>should, shouldn't, advice</code>); sem elas, vale o nome.
+          Só dá para excluir (🗑) as criadas por você que nenhuma TDA usa.</p>
+        <p class="linha-turma"><input class="filtro" id="hab-nova-nome" placeholder="Nome (ex.: Should / shouldn't)" maxlength="80" style="flex:2;min-width:200px">
+          <input class="filtro" id="hab-nova-codigo" placeholder="Código BNCC (opcional)" maxlength="20" style="width:170px"></p>
+        <p class="linha-turma"><input class="filtro" id="hab-nova-chaves" placeholder="Palavras-chave (opcional): should, shouldn't, advice" style="flex:1;min-width:240px">
+          <button class="btn" type="button" id="hab-criar">Criar habilidade</button></p>
+      </div>
     </div>
     <div class="panel caixa">
       <h2>Importar material</h2>
@@ -189,6 +200,14 @@ export function montarHabilidades(el) {
 
   montarMapa($('mapa-turma-area'));
   $('hab-serie').onchange = () => { hb.serie = $('hab-serie').value; aviso(''); carregarSerie(); };
+
+  $('hab-criar').onclick = () => acao($('hab-criar'), async () => {
+    const nome = $('hab-nova-nome').value.trim();
+    const r = await chamar('profCriarHabilidade', { serie: hb.serie, nome, codigo: $('hab-nova-codigo').value, chaves: $('hab-nova-chaves').value });
+    ['hab-nova-nome', 'hab-nova-codigo', 'hab-nova-chaves'].forEach((k) => { $(k).value = ''; });
+    receber(r);
+    aviso(r.nova ? `✅ Habilidade "${nome}" criada no ${hb.serie} ano.` : `Já existe uma habilidade com esse nome no ${hb.serie} ano.`);
+  });
 
   $('hab-importar').onclick = () => acao($('hab-importar'), async () => {
     const r = await chamar('profImportarMaterialHabilidade', $('hab-json').value);
@@ -203,6 +222,16 @@ export function montarHabilidades(el) {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.habAbrir) { acao(null, () => abrirHabilidade(b.dataset.habAbrir)); return; }
+    if (b.dataset.habExcluirHab) {
+      const h = hb.lista.find((x) => x.id === b.dataset.habExcluirHab);
+      if (!confirm(`Excluir a habilidade "${h ? h.nome : ''}"? Ela sai das listas (fichas, exercícios e notas já registradas ficam guardados).`)) return;
+      acao(b, async () => {
+        if (hb.aberta === b.dataset.habExcluirHab) { hb.aberta = ''; $('hab-detalhe').innerHTML = ''; }
+        receber(await chamar('profExcluirHabilidade', b.dataset.habExcluirHab));
+        aviso('🗑 Habilidade excluída.');
+      });
+      return;
+    }
     if (b.dataset.habExcluir) {
       if (!confirm('Apagar este exercício?')) return;
       acao(b, async () => {
