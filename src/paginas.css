@@ -14,6 +14,8 @@
 .missao b { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; letter-spacing: .04em; line-height: 1.1; }
 .missao .info { color: var(--muted); font-size: .9rem; }
 .selo-missao { align-self: flex-start; border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; font-size: .85rem; font-weight: 700; background: var(--sun); }
+.estrelas { color: #e0a100; letter-spacing: 1px; white-space: nowrap; font-size: 1rem; }
+.missao .estrelas { font-size: 1.1rem; }
 .selo-missao.feito { background: var(--go); color: var(--panel); }
 .selo-missao.andando { background: var(--orange); color: var(--panel); }
 .vazio { font-family: var(--font-body); }
@@ -232,3 +234,4 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
   body.imprimindo-rel #impressao-rel { display: block; }
   #impressao-rel * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.degrau-titulo { margin: 14px 0 6px; font-size: 1.05rem; }

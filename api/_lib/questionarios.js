@@ -114,6 +114,14 @@ export async function calcularNiveis() {
   return { niveis: res, faixas };
 }
 
+/** Nível de um aluno só (mesma conta de calcularNiveis, lendo só as respostas dele). */
+export async function nivelDoAluno(email) {
+  const [respostas, faixas] = await Promise.all([db().collection('respostas').where('email', '==', email).select('percentual').get(), lerFaixas()]);
+  const ps = respostas.docs.map((d) => d.get('percentual')).filter((p) => typeof p === 'number');
+  if (!ps.length) return '';
+  return nivelDe(Math.round((ps.reduce((s, p) => s + p, 0) / ps.length) * 10) / 10, faixas);
+}
+
 export async function profSalvarFaixas(eu, f) {
   exigirProfessor(eu);
   const b = Number(f && f.faixaBasico), i = Number(f && f.faixaIntermediario), a = Number(f && f.faixaAvancado);

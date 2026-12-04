@@ -8,6 +8,7 @@ let dados = null;
 
 const SITUACAO = { concluido: 'Concluiu', andamento: 'Jogando', nao: 'Não começou' };
 const num = (v, sufixo) => (v === null || v === undefined ? '—' : String(v).replace('.', ',') + (sufixo || ''));
+const estrelas = (n) => (n ? '★'.repeat(n) + '☆'.repeat(3 - n) : '');
 const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
 function aviso(texto, ehErro) {
@@ -50,21 +51,23 @@ function desenhar() {
     </div>
     ${semTurma ? '' : `
     <div class="panel caixa"><h2>CADEADOS</h2>
-      <p>Acerto médio de quem abriu cada cadeado (pontos ganhos ÷ valor). Os 2 piores abaixo de 70% aparecem como <b>retomar em aula</b>.</p>
+      <p>Acerto médio de quem abriu cada cadeado (pontos ganhos ÷ valor). Os 2 piores abaixo de 70% aparecem como <b>retomar em aula</b>.${d.versoes.length > 1 ? ' Cada degrau tem os seus cadeados.' : ''}</p>
+      ${d.versoes.map((v) => `${d.versoes.length > 1 ? `<h3 class="degrau-titulo"><span class="estrelas">${estrelas(v.degrau)}</span> Degrau ${v.degrau} · ${v.jogaram} ${v.jogaram === 1 ? 'aluno jogou' : 'alunos jogaram'}${v.status === 'aberto' ? '' : ' · <i>rascunho</i>'}</h3>` : ''}
       <div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>#</th><th>Cadeado</th><th>Chegaram</th><th>Abriram</th><th>Acerto</th><th>Erros</th><th>Dicas</th><th>Revelados</th></tr></thead>
-        <tbody>${d.cadeados.map((c) => `<tr class="${c.retomar ? 'retomar' : ''}">
+        <tbody>${v.cadeados.map((c) => `<tr class="${c.retomar ? 'retomar' : ''}">
           <td>${c.n}</td>
           <td><b>${esc(c.titulo)}</b>${c.retomar ? ' <span class="selo-missao andando">RETOMAR EM AULA</span>' : ''}<div class="pt">${esc([c.tipo].concat(c.etiquetas).filter(Boolean).join(' · '))}</div></td>
           <td>${c.chegaram}</td><td>${c.abertas}</td><td><b>${num(c.acerto, '%')}</b></td><td>${c.erros}</td><td>${c.dicas}</td><td>${c.revelados}</td></tr>`).join('')}</tbody>
-      </table></div></div>
+      </table></div>`).join('')}</div>
 
     <div class="panel caixa"><h2>ALUNOS · <span class="serie-num">${esc(d.turma)}</span></h2>
-      <p>Vale a 1ª jogada de cada aluno; as outras contam como treino. <b>Zerar</b> apaga as jogadas do aluno neste caso e ele recomeça valendo.</p>
+      <p>Vale a 1ª jogada de cada aluno; as outras contam como treino. <b>Zerar</b> apaga as jogadas do aluno neste caso${d.versoes.length > 1 ? ' (em todos os degraus)' : ''} e ele recomeça valendo.${d.temDegrau ? ' <b>Degrau atual</b>: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★), sobe com 80+ em 2 casos seguidos e desce com menos de 40.' : ''}</p>
       ${d.linhas.length ? `<div class="table-wrap"><table class="tabela-prof">
-        <thead><tr><th>Aluno</th><th>Situação</th><th>Pontos</th><th>Cadeados</th><th>Erros</th><th>Dicas</th><th>Treinos</th><th>Concluiu em</th><th></th></tr></thead>
+        <thead><tr><th>Aluno</th>${d.temDegrau ? '<th>Degrau atual</th><th>Jogou</th>' : ''}<th>Situação</th><th>Pontos</th><th>Cadeados</th><th>Erros</th><th>Dicas</th><th>Treinos</th><th>Concluiu em</th><th></th></tr></thead>
         <tbody>${d.linhas.map((l) => `<tr>
           <td><b>${esc(l.nome)}</b></td>
+          ${d.temDegrau ? `<td><span class="estrelas">${estrelas(l.degrauAtual)}</span></td><td>${l.degrau ? `<span class="estrelas">${estrelas(l.degrau)}</span>` : ''}</td>` : ''}
           <td><span class="situacao ${l.situacao === 'concluido' ? 'aberto' : ''}">${SITUACAO[l.situacao]}</span></td>
           <td><b>${l.pontos === null ? '—' : l.pontos}</b></td>
           <td>${chips(l)}</td>
@@ -89,11 +92,13 @@ async function carregar(turma) {
 /** Planilha da turma (CSV com ";" e acentos certos, abre direto no Excel e no Google Planilhas). */
 function exportar() {
   const d = dados;
-  const cab = ['Aluno', 'E-mail', 'Turma', 'Situação', 'Pontos', 'Erros', 'Dicas', 'Revelados', 'Treinos', 'Concluiu em']
-    .concat(d.cadeados.map((c) => `Cadeado ${c.n}`), ['Frase final']);
-  const linhas = d.linhas.map((l) => [l.nome, l.email, d.turma, SITUACAO[l.situacao], l.pontos === null ? '' : l.pontos,
-    l.situacao === 'nao' ? '' : l.erros, l.situacao === 'nao' ? '' : l.dicas, l.situacao === 'nao' ? '' : l.revelados, l.treinos, data(l.concluido_em)]
-    .concat(d.cadeados.map((c, i) => { const t = l.travas[i]; return !t ? '' : t.aberta ? t.pontos : 'fechado'; }), [l.final_texto]));
+  const nCad = Math.max(0, ...d.versoes.map((v) => v.travas));
+  const cadeados = Array.from({ length: nCad }, (_, i) => i);
+  const cab = ['Aluno', 'E-mail', 'Turma'].concat(d.temDegrau ? ['Degrau atual', 'Degrau jogado'] : [], ['Situação', 'Pontos', 'Erros', 'Dicas', 'Revelados', 'Treinos', 'Concluiu em'])
+    .concat(cadeados.map((i) => `Cadeado ${i + 1}`), ['Frase final']);
+  const linhas = d.linhas.map((l) => [l.nome, l.email, d.turma].concat(d.temDegrau ? [l.degrauAtual, l.degrau || ''] : [], [SITUACAO[l.situacao], l.pontos === null ? '' : l.pontos,
+    l.situacao === 'nao' ? '' : l.erros, l.situacao === 'nao' ? '' : l.dicas, l.situacao === 'nao' ? '' : l.revelados, l.treinos, data(l.concluido_em)])
+    .concat(cadeados.map((i) => { const t = l.travas[i]; return !t ? '' : t.aberta ? t.pontos : 'fechado'; }), [l.final_texto]));
   const cel = (v) => { const s = String(v == null ? '' : v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const csv = '﻿' + [cab].concat(linhas).map((l) => l.map(cel).join(';')).join('\r\n');
   const a = document.createElement('a');

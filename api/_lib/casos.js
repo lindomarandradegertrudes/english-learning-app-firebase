@@ -2,7 +2,8 @@
  * Casos e jogadas no Firestore. Mesmas regras do app atual (Casos.gs); muda só onde os dados ficam.
  *
  * Coleções (só o servidor lê e grava; o navegador não acessa o banco direto — ver firestore.rules):
- *   casos/{id}    { id, serie, mes, titulo, status, numero, travas, dadosJson, criadoEm, atualizadoEm }
+ *   casos/{id}    { id, serie, mes, titulo, status, numero, travas, missao, degrau, ordem, tema, dadosJson, criadoEm, atualizadoEm }
+ *                 (missao/degrau: as versões ★/★★/★★★ de um caso têm a mesma missao — ver degraus.js)
  *   jogadas/{id}  { id, casoId, email, numero, status, pontos, total, estadoJson, finalTexto, finalFeedback, iniciadoEm, atualizadoEm, concluidoEm }
  * O JSON do caso e o estado da jogada ficam como texto: o Firestore não aceita listas dentro de listas (ex.: respostas do "montar").
  * Id da jogada: "<caso>~<email>~<número>" — dá para achar o caso sem ler o banco e evita jogadas duplicadas.
@@ -14,6 +15,8 @@ import {
 } from './regras.js';
 import { abrirTreinoRec, exigirRecLiberada } from './treinos-rec.js';
 import { fichasLidasDe } from './fichas.js';
+import { camposMissao, agruparMissoes, degrauDoAluno, versaoPara } from './degraus.js';
+import { nivelDoAluno, calcularNiveis } from './questionarios.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -88,31 +91,77 @@ async function minhaJogada(tx, eu, jogadaId) {
 
 const jogadasDoAluno = async (email) => (await db().collection('jogadas').where('email', '==', email).get()).docs.map((d) => d.data());
 
+const CAMPOS_LISTA = ['id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas', 'missao', 'degrau', 'ordem', 'tema'];
+
+/** Casos para as listas (sem o JSON). Casos importados antes dos degraus ganham missao/degrau na 1ª leitura. */
+async function casosDaLista() {
+  const docs = (await db().collection('casos').select(...CAMPOS_LISTA).get()).docs;
+  const faltam = docs.filter((d) => d.get('missao') === undefined);
+  const extra = {};
+  for (let i = 0; i < faltam.length; i += 300) {
+    const cheios = await db().getAll(...faltam.slice(i, i + 300).map((d) => d.ref));
+    const lote = db().batch();
+    cheios.forEach((s) => { const c = casoDoDoc(s.data()); extra[s.id] = camposMissao(c.dados, c.id); lote.update(s.ref, extra[s.id]); });
+    await lote.commit();
+  }
+  return docs.map((d) => ({ ...d.data(), ...(extra[d.id] || {}) })).filter((c) => c.status !== 'rec');
+}
+
+/** Degrau atual do aluno e as 1ªs jogadas dele por caso. */
+async function degrauEPrimeiras(email, casos, jogadas) {
+  const comDegrau = new Set(casos.filter((c) => Number(c.degrau)).map((c) => c.id));
+  const primeiras = new Map(jogadas.filter((j) => Number(j.numero) === 1).map((j) => [j.casoId, j]));
+  return { degrau: degrauDoAluno(await nivelDoAluno(email), jogadas, comDegrau), primeiras };
+}
+
 // ---------- Ações do aluno ----------
 
 /** O aluno vê os casos da série da turma dele e os de "todas" (Trilha Base). O professor vê tudo. */
 const daMinhaSerie = (eu, serie) => eu.professor || serie === SERIE_TODAS || serie === eu.serie;
 
+/**
+ * Lista do aluno: uma linha por missão, na versão do degrau dele (ou a que ele já começou), só com versões abertas.
+ * O professor vê todas as versões, uma por linha.
+ */
 export async function alunoListarCasos(eu) {
-  const col = db().collection('casos').select('id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas');
-  const [casos, minhas] = await Promise.all([(eu.professor ? col : col.where('status', '==', 'aberto')).get(), jogadasDoAluno(eu.email)]);
-  return {
-    professor: eu.professor, email: eu.email, nome: eu.nome || '', turma: eu.turma || '',
-    casos: casos.docs.map((d) => d.data()).filter((c) => c.status !== 'rec' && daMinhaSerie(eu, c.serie)).map((c) => {
+  const [todos, minhas] = await Promise.all([casosDaLista(), jogadasDoAluno(eu.email)]);
+  const daSerie = todos.filter((c) => daMinhaSerie(eu, c.serie) && (eu.professor || c.status === 'aberto'));
+  const item = (c, j, jogadas) => ({
+    id: c.id, missao: c.missao || c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
+    degrau: Number(c.degrau) || 0, situacao: j ? j.status : '', pontos: j ? Number(j.pontos) || 0 : 0, jogadas,
+  });
+  const ordem = (a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo) || a.degrau - b.degrau;
+  const base = { professor: eu.professor, email: eu.email, nome: eu.nome || '', turma: eu.turma || '' };
+  if (eu.professor) {
+    return { ...base, degrau: null, casos: daSerie.map((c) => {
       const m = minhas.filter((j) => j.casoId === c.id).sort((a, b) => a.numero - b.numero);
-      const primeira = m[0];
-      return {
-        id: c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
-        situacao: primeira ? primeira.status : '', pontos: primeira ? Number(primeira.pontos) || 0 : 0, jogadas: m.length,
-      };
-    }).sort((a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo)),
-  };
+      return item(c, m[0], m.length);
+    }).sort(ordem) };
+  }
+  const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, minhas);
+  return { ...base, degrau, casos: agruparMissoes(daSerie).map((m) => {
+    const v = versaoPara(m.versoes, primeiras, degrau);
+    return item(v.caso, v.jogada, minhas.filter((j) => j.casoId === v.caso.id).length);
+  }).sort(ordem) };
+}
+
+/** Para o aluno: se o caso é uma versão de missão, abre a que ele já começou ou a do degrau dele. */
+async function versaoDoAluno(eu, caso, todas) {
+  if (!caso.dados.missao) return caso;
+  const versoes = (await db().collection('casos').where('missao', '==', String(caso.dados.missao)).select(...CAMPOS_LISTA).get())
+    .docs.map((d) => d.data()).filter((c) => c.status === 'aberto' || c.id === caso.id);
+  if (versoes.length < 2) return caso;
+  const todos = await casosDaLista();
+  const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, todas);
+  const v = versaoPara(versoes, primeiras, degrau);
+  return v.caso.id === caso.id ? caso : lerCaso(v.caso.id);
 }
 
 export async function alunoAbrirCaso(eu, id) {
-  const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
+  let [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
   const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, eu.professor ? [] : await fichasLidasDe(eu.email)) : null;
   if (!rec && !eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
+  if (!rec && !eu.professor) caso = await versaoDoAluno(eu, caso, todas);
   const minhas = todas.filter((j) => j.casoId === caso.id).sort((a, b) => b.numero - a.numero);
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
@@ -206,15 +255,16 @@ function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor po
 export async function profListarCasos(eu) {
   exigirProfessor(eu);
   const [casos, jogadas] = await Promise.all([
-    db().collection('casos').select('id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas').get(),
+    casosDaLista(),
     db().collection('jogadas').where('numero', '==', 1).select('casoId', 'status', 'professor').get(),
   ]);
   const js = jogadas.docs.map((d) => d.data()).filter((j) => !j.professor);
-  return casos.docs.map((d) => d.data()).filter((c) => c.status !== 'rec').map((c) => ({
+  return casos.map((c) => ({
     id: c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
+    missao: c.missao || c.id, degrau: Number(c.degrau) || 0,
     jogaram: js.filter((j) => j.casoId === c.id).length,
     concluiram: js.filter((j) => j.casoId === c.id && j.status === 'concluido').length,
-  })).sort((a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo));
+  })).sort((a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo) || a.degrau - b.degrau);
 }
 
 /** Importa um ou mais casos (JSON, mesmo formato do app atual). Caso com o mesmo id é substituído, mantendo a situação. */
@@ -234,7 +284,7 @@ export async function profImportarCasos(eu, texto) {
     const atual = existentes[i].exists ? existentes[i].data() : null;
     lote.set(col.doc(String(c.id)), {
       id: String(c.id), serie: c.serie, mes: c.mes, titulo: c.titulo, status: atual ? atual.status : 'rascunho',
-      numero: c.numero || '', travas: c.travas.length, dadosJson: JSON.stringify(c),
+      numero: c.numero || '', travas: c.travas.length, ...camposMissao(c, c.id), dadosJson: JSON.stringify(c),
       criadoEm: atual ? atual.criadoEm : agora, atualizadoEm: agora,
     });
     MEMORIA.delete(String(c.id));
@@ -260,52 +310,46 @@ export async function profExcluirCaso(eu, id) {
   return profListarCasos(eu);
 }
 
+/** Abre ou fecha todas as versões (degraus) de uma missão. */
+export async function profStatusMissao(eu, missao, status) {
+  exigirProfessor(eu);
+  if (STATUS_CASO.indexOf(status) === -1) throw erro('Situação inválida.');
+  const versoes = (await casosDaLista()).filter((c) => (c.missao || c.id) === String(missao));
+  if (!versoes.length) throw erro('Caso não encontrado. Recarregue a página.');
+  const lote = db().batch();
+  versoes.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
+  await lote.commit();
+  return profListarCasos(eu);
+}
+
+/** Exclui todas as versões de uma missão (as jogadas dos alunos continuam guardadas). */
+export async function profExcluirMissao(eu, missao) {
+  exigirProfessor(eu);
+  const versoes = (await casosDaLista()).filter((c) => (c.missao || c.id) === String(missao));
+  const lote = db().batch();
+  versoes.forEach((c) => { lote.delete(db().collection('casos').doc(c.id)); MEMORIA.delete(c.id); });
+  await lote.commit();
+  return profListarCasos(eu);
+}
+
 // ---------- Resultados de um caso numa turma ----------
 
 const media1 = (l) => (l.length ? Math.round((l.reduce((s, x) => s + x, 0) / l.length) * 10) / 10 : null);
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : t ? new Date(t).toISOString() : '');
 
-/** Resultados de um caso numa turma. Vale a 1ª jogada de cada aluno; as outras são treino. */
-export async function profResultadosCaso(eu, id, turma) {
-  exigirProfessor(eu);
-  const [caso, alunosSnap, jogadasSnap] = await Promise.all([
-    lerCaso(id),
-    db().collection('alunos').get(),
-    db().collection('jogadas').where('casoId', '==', String(id)).get(),
-  ]);
-  const todos = alunosSnap.docs.map((d) => d.data());
-  const turmas = [...new Set(todos.filter((a) => caso.serie === SERIE_TODAS || a.serie === caso.serie).map((a) => a.turma))].sort();
-  turma = turmas.includes(turma) ? turma : (turmas[0] || '');
-  const alunos = todos.filter((a) => a.turma === turma).sort((a, b) => a.nome.localeCompare(b.nome));
-  const jogadas = jogadasSnap.docs.map((d) => d.data());
-  const travasCaso = caso.dados.travas || [];
+/** Versões da missão do caso (com o JSON), em ordem de degrau. Caso sem missão: só ele. */
+async function versoesDaMissao(caso) {
+  if (!caso.dados.missao) return [caso];
+  const s = await db().collection('casos').where('missao', '==', String(caso.dados.missao)).get();
+  const vs = s.docs.map((d) => casoDoDoc(d.data())).filter((c) => !c.dados.recuperacao);
+  if (!vs.some((c) => c.id === caso.id)) vs.push(caso);
+  return vs.sort((a, b) => (Number(a.dados.degrau) || 0) - (Number(b.dados.degrau) || 0));
+}
 
-  const valendo = [];
-  const linhas = alunos.map((a) => {
-    const js = jogadas.filter((j) => j.email === a.email);
-    const v = js.find((j) => Number(j.numero) === 1);
-    const linha = {
-      email: a.email, nome: a.nome, situacao: 'nao', pontos: null, erros: 0, dicas: 0, revelados: 0, travas: [],
-      treinos: js.filter((j) => Number(j.numero) > 1).length, final_texto: '', concluido_em: '',
-    };
-    if (!v) return linha;
-    let estado;
-    try { estado = JSON.parse(v.estadoJson); } catch (e) { return linha; }
-    valendo.push(estado);
-    linha.situacao = v.status === 'concluido' ? 'concluido' : 'andamento';
-    linha.pontos = v.status === 'concluido' ? Number(v.pontos) || 0 : somaPontos_(estado);
-    linha.erros = estado.travas.reduce((s, t) => s + t.erros, 0);
-    linha.dicas = estado.travas.reduce((s, t) => s + t.dicas, 0);
-    linha.revelados = estado.travas.filter((t) => t.revelada).length;
-    linha.travas = estado.travas.map((t) => ({ pontos: t.pontos, valor: t.valor, aberta: t.aberta, revelada: t.revelada, dicas: t.dicas, erros: t.erros }));
-    linha.final_texto = v.finalTexto || '';
-    linha.concluido_em = v.status === 'concluido' ? quando(v.concluidoEm) : '';
-    return linha;
-  });
-
-  // Cada cadeado: quantos chegaram nele, acerto médio de quem abriu, erros, dicas e respostas reveladas.
-  const cadeados = travasCaso.map((t, i) => {
-    const est = valendo.map((e) => e.travas[i]).filter((x) => x && (x.aberta || x.erros || x.dicas));
+/** Estatística de cada cadeado de uma versão. */
+function cadeadosDa(caso, estados) {
+  const cadeados = (caso.dados.travas || []).map((t, i) => {
+    const est = estados.map((e) => e.travas[i]).filter((x) => x && (x.aberta || x.erros || x.dicas));
     const abertas = est.filter((x) => x.aberta);
     return {
       n: i + 1, titulo: t.titulo || '', tipo: t.tipo || '', etiquetas: (t.etiquetas || []).map((e) => e.codigo + ' · ' + e.foco),
@@ -319,24 +363,83 @@ export async function profResultadosCaso(eu, id, turma) {
   cadeados.filter((t) => t.acerto !== null && t.acerto < 70)
     .sort((a, b) => a.acerto - b.acerto || b.revelados - a.revelados).slice(0, 2)
     .forEach((t) => { t.retomar = true; });
+  return cadeados;
+}
 
+/**
+ * Resultados de um caso (todas as versões ★/★★/★★★ da missão) numa turma. Vale a 1ª jogada de cada aluno; as outras são treino.
+ * Cada aluno traz o degrau que jogou e o degrau atual dele.
+ */
+export async function profResultadosCaso(eu, id, turma) {
+  exigirProfessor(eu);
+  const caso = await lerCaso(id);
+  const [versoes, alunosSnap, todosCasos, niveis] = await Promise.all([
+    versoesDaMissao(caso), db().collection('alunos').get(), casosDaLista(), calcularNiveis(),
+  ]);
+  const ids = versoes.map((v) => v.id);
+  const porId = new Map(versoes.map((v) => [v.id, v]));
+  const todos = alunosSnap.docs.map((d) => d.data());
+  const turmas = [...new Set(todos.filter((a) => caso.serie === SERIE_TODAS || a.serie === caso.serie).map((a) => a.turma))].sort();
+  turma = turmas.includes(turma) ? turma : (turmas[0] || '');
+  const alunos = todos.filter((a) => a.turma === turma).sort((a, b) => a.nome.localeCompare(b.nome));
+  const emails = new Set(alunos.map((a) => a.email));
+  const [jogadasSnap, primeirasSnap] = await Promise.all([
+    db().collection('jogadas').where('casoId', 'in', ids).get(),
+    db().collection('jogadas').where('numero', '==', 1).select('casoId', 'email', 'numero', 'status', 'pontos', 'concluidoEm').get(),
+  ]);
+  const jogadas = jogadasSnap.docs.map((d) => d.data());
+  const comDegrau = new Set(todosCasos.filter((c) => Number(c.degrau)).map((c) => c.id));
+  const primeirasPorAluno = {};
+  primeirasSnap.docs.forEach((d) => { const j = d.data(); if (emails.has(j.email)) (primeirasPorAluno[j.email] = primeirasPorAluno[j.email] || []).push(j); });
+  const temDegrau = versoes.some((v) => Number(v.dados.degrau));
+
+  const estados = new Map(ids.map((x) => [x, []]));
+  const linhas = alunos.map((a) => {
+    const js = jogadas.filter((j) => j.email === a.email);
+    const v = js.find((j) => Number(j.numero) === 1);
+    const linha = {
+      email: a.email, nome: a.nome, situacao: 'nao', pontos: null, erros: 0, dicas: 0, revelados: 0, travas: [],
+      treinos: js.filter((j) => Number(j.numero) > 1).length, final_texto: '', concluido_em: '',
+      degrau: null, degrauAtual: temDegrau ? degrauDoAluno((niveis.niveis[a.email] || {}).nivel || '', primeirasPorAluno[a.email] || [], comDegrau) : null,
+    };
+    if (!v) return linha;
+    let estado;
+    try { estado = JSON.parse(v.estadoJson); } catch (e) { return linha; }
+    estados.get(v.casoId).push(estado);
+    linha.degrau = Number(porId.get(v.casoId).dados.degrau) || 0;
+    linha.situacao = v.status === 'concluido' ? 'concluido' : 'andamento';
+    linha.pontos = v.status === 'concluido' ? Number(v.pontos) || 0 : somaPontos_(estado);
+    linha.erros = estado.travas.reduce((s, t) => s + t.erros, 0);
+    linha.dicas = estado.travas.reduce((s, t) => s + t.dicas, 0);
+    linha.revelados = estado.travas.filter((t) => t.revelada).length;
+    linha.travas = estado.travas.map((t) => ({ pontos: t.pontos, valor: t.valor, aberta: t.aberta, revelada: t.revelada, dicas: t.dicas, erros: t.erros }));
+    linha.final_texto = v.finalTexto || '';
+    linha.concluido_em = v.status === 'concluido' ? quando(v.concluidoEm) : '';
+    return linha;
+  });
+
+  const porVersao = versoes.map((v) => ({
+    id: v.id, degrau: Number(v.dados.degrau) || 0, travas: (v.dados.travas || []).length, status: v.status,
+    jogaram: estados.get(v.id).length, cadeados: cadeadosDa(v, estados.get(v.id)),
+  }));
   const concl = linhas.filter((l) => l.situacao === 'concluido');
   return {
-    caso: { id: caso.id, titulo: caso.titulo, serie: caso.serie, mes: caso.mes, status: caso.status },
-    turma, turmas,
+    caso: { id: caso.id, titulo: caso.titulo, serie: caso.serie, mes: caso.mes, status: caso.status, missao: caso.dados.missao || '' },
+    turma, turmas, temDegrau,
     resumo: {
       alunos: linhas.length, jogaram: linhas.filter((l) => l.situacao !== 'nao').length, concluiram: concl.length,
       media: media1(concl.map((l) => l.pontos)), erros: media1(concl.map((l) => l.erros)), dicas: media1(concl.map((l) => l.dicas)),
     },
-    linhas, cadeados,
+    linhas, versoes: porVersao, cadeados: porVersao.length === 1 ? porVersao[0].cadeados : [],
   };
 }
 
-/** Apaga todas as jogadas de um aluno nesse caso: ele recomeça do zero, valendo. */
+/** Apaga todas as jogadas de um aluno nesse caso (em todas as versões): ele recomeça do zero, valendo. */
 export async function profZerarJogadas(eu, id, email, turma) {
   exigirProfessor(eu);
   email = String(email || '').toLowerCase();
-  const s = await db().collection('jogadas').where('casoId', '==', String(id)).where('email', '==', email).get();
+  const ids = (await versoesDaMissao(await lerCaso(id))).map((v) => v.id);
+  const s = await db().collection('jogadas').where('casoId', 'in', ids).where('email', '==', email).get();
   const lote = db().batch();
   s.docs.forEach((d) => lote.delete(d.ref));
   await lote.commit();

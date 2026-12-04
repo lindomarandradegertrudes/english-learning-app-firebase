@@ -89,7 +89,7 @@ function desenhar(r, qs, ts, dia, grupo) {
     <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => `
       <a class="panel missao" href="./caso.html?caso=${encodeURIComponent(c.id)}">
         ${selo(c)}<b>${esc(c.titulo)}</b>
-        <span class="info">${c.numero ? 'Case ' + esc(c.numero) + ' · ' : ''}${c.travas} locks${r.professor && c.status !== 'aberto' ? ' · <i>rascunho</i>' : ''}</span>
+        <span class="info">${c.degrau ? `<span class="estrelas" title="Degrau ${c.degrau}">${'★'.repeat(c.degrau) + '☆'.repeat(3 - c.degrau)}</span> · ` : ''}${c.numero ? 'Case ' + esc(c.numero) + ' · ' : ''}${c.travas} locks${r.professor && c.status !== 'aberto' ? ' · <i>rascunho</i>' : ''}</span>
       </a>`).join('')}</div>`).join('');
 }
 

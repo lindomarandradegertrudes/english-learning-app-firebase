@@ -18,19 +18,40 @@ function aviso(texto, ehErro, id) {
   el.textContent = texto;
 }
 
+const estrelas = (n) => (n ? '★'.repeat(n) + '☆'.repeat(3 - n) : '');
+
+/** Uma linha por missão: as versões ★/★★/★★★ do mesmo caso ficam juntas, com uma situação só. */
+function missoes() {
+  const m = new Map();
+  casos.forEach((c) => {
+    if (!m.has(c.missao)) m.set(c.missao, { missao: c.missao, serie: c.serie, mes: c.mes, titulo: c.titulo, versoes: [] });
+    m.get(c.missao).versoes.push(c);
+  });
+  return [...m.values()].map((x) => {
+    x.versoes.sort((a, b) => a.degrau - b.degrau);
+    x.status = x.versoes.every((v) => v.status === 'aberto') ? 'aberto' : x.versoes.some((v) => v.status === 'aberto') ? 'misto' : 'rascunho';
+    x.jogaram = x.versoes.reduce((s, v) => s + v.jogaram, 0);
+    x.concluiram = x.versoes.reduce((s, v) => s + v.concluiram, 0);
+    return x;
+  });
+}
+
 function desenharLista() {
-  $('lista').innerHTML = casos.length ? `<div class="table-wrap"><table class="tabela-prof">
+  const ms = missoes();
+  const SIT = { aberto: 'Aberto', rascunho: 'Rascunho', misto: 'Misto' };
+  $('lista').innerHTML = ms.length ? `<p class="pt">Cada caso pode ter 3 degraus (★ ★★ ★★★): o aluno joga só a versão do degrau dele, e todas valem 100 pontos. Use os botões ▶ para testar cada degrau.</p>
+    <div class="table-wrap"><table class="tabela-prof">
     <thead><tr><th>Série</th><th>Caso</th><th>Situação</th><th>Alunos</th><th></th></tr></thead>
-    <tbody>${casos.map((c) => `<tr>
-      <td>${esc(c.serie)}</td>
-      <td><b>${esc(c.titulo)}</b><div class="pt">${esc(c.id)} · ${esc(c.mes)} · ${c.travas} cadeados</div></td>
-      <td><span class="situacao ${c.status === 'aberto' ? 'aberto' : ''}">${c.status === 'aberto' ? 'Aberto' : 'Rascunho'}</span></td>
-      <td>${c.concluiram} / ${c.jogaram} concluíram</td>
+    <tbody>${ms.map((m) => `<tr>
+      <td>${esc(m.serie)}</td>
+      <td><b>${esc(m.titulo)}</b><div class="pt">${esc(m.versoes.length > 1 ? m.missao : m.versoes[0].id)} · ${esc(m.mes)} · ${m.versoes.map((v) => (v.degrau ? `<span class="estrelas">${estrelas(v.degrau)}</span> ` : '') + v.travas + ' cadeados').join(' · ')}</div></td>
+      <td><span class="situacao ${m.status === 'aberto' ? 'aberto' : ''}">${SIT[m.status]}</span></td>
+      <td>${m.concluiram} / ${m.jogaram} concluíram</td>
       <td class="acoes">
-        <a class="btn" href="./resultados.html?caso=${encodeURIComponent(c.id)}">Resultados</a>
-        <a class="btn alt" href="./caso.html?caso=${encodeURIComponent(c.id)}">▶ Jogar</a>
-        <button class="btn ${c.status === 'aberto' ? 'alt' : ''}" type="button" data-status="${esc(c.id)}" data-para="${c.status === 'aberto' ? 'rascunho' : 'aberto'}">${c.status === 'aberto' ? 'Fechar' : 'Abrir'}</button>
-        <button class="btn alt" type="button" data-excluir="${esc(c.id)}">Excluir</button>
+        <a class="btn" href="./resultados.html?caso=${encodeURIComponent(m.versoes[0].id)}">Resultados</a>
+        ${m.versoes.map((v) => `<a class="btn alt" href="./caso.html?caso=${encodeURIComponent(v.id)}" title="Testar${v.degrau ? ' o degrau ' + v.degrau : ''}">▶ ${v.degrau ? '★'.repeat(v.degrau) : 'Jogar'}</a>`).join('')}
+        <button class="btn ${m.status === 'aberto' ? 'alt' : ''}" type="button" data-status="${esc(m.missao)}" data-para="${m.status === 'aberto' ? 'rascunho' : 'aberto'}">${m.status === 'aberto' ? 'Fechar' : 'Abrir'}</button>
+        <button class="btn alt" type="button" data-excluir="${esc(m.missao)}">Excluir</button>
       </td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum caso ainda. Cole o JSON acima e clique em Importar.</p>';
 }
 
@@ -187,11 +208,12 @@ function mostrarAba(qual) {
   $('lista').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.status) acao(b, async () => { casos = await chamar('profStatusCaso', b.dataset.status, b.dataset.para); desenharLista(); aviso(''); });
+    if (b.dataset.status) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharLista(); aviso(''); });
     if (b.dataset.excluir) {
-      const c = casos.find((x) => x.id === b.dataset.excluir);
-      if (!confirm(`Excluir o caso "${c ? c.titulo : b.dataset.excluir}"? As jogadas dos alunos continuam guardadas.`)) return;
-      acao(b, async () => { casos = await chamar('profExcluirCaso', b.dataset.excluir); desenharLista(); aviso('Caso excluído.'); });
+      const m = missoes().find((x) => x.missao === b.dataset.excluir);
+      const n = m ? m.versoes.length : 1;
+      if (!confirm(`Excluir o caso "${m ? m.titulo : b.dataset.excluir}"${n > 1 ? ` (as ${n} versões)` : ''}? As jogadas dos alunos continuam guardadas.`)) return;
+      acao(b, async () => { casos = await chamar('profExcluirMissao', b.dataset.excluir); desenharLista(); aviso('Caso excluído.'); });
     }
   });
 })();
