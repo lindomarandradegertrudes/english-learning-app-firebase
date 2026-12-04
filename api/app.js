@@ -21,6 +21,7 @@ import * as reforco from './_lib/reforco.js';
 import * as dificuldades from './_lib/dificuldades.js';
 import * as relJogos from './_lib/rel-jogos.js';
 import * as virada from './_lib/virada.js';
+import * as migracao from './_lib/migracao.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -63,6 +64,10 @@ const ACOES = {
   profPlanoVirada: virada.profPlanoVirada,
   profSalvarPlanoVirada: virada.profSalvarPlanoVirada,
   profVirarAno: virada.profVirarAno,
+  profMigracaoInfo: migracao.profMigracaoInfo,
+  profMigracaoLimpar: migracao.profMigracaoLimpar,
+  profMigrarParte: migracao.profMigrarParte,
+  profMigracaoFim: migracao.profMigracaoFim,
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,
