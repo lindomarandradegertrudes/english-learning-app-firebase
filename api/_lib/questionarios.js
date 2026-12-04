@@ -3,7 +3,7 @@
  * lançar prova impressa e níveis. Mesmas regras do app atual (Questionarios.gs).
  *
  * Coleções (só o servidor lê e grava):
- *   questionarios/{id}  { id, tipo, serie, mes, titulo, conteudo, questoesJson, total, status, monitorar, tempo, aberturas: { turma: ms }, criadoEm }
+ *   questionarios/{id}  { id, tipo, serie, mes, titulo, conteudo, questoesJson, total, status, monitorar, tempo, cor, aberturas: { turma: ms }, criadoEm }
  *   respostas/{qid~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson, origem, respondidoEm }
  *   config/geral        { faixaBasico, faixaIntermediario, faixaAvancado }
  */
@@ -19,6 +19,9 @@ export const TEMPO_PADRAO_MIN = 60;
 const TEMPO_MAXIMO_MIN = 600;
 // Envio que chega logo depois do fim (internet lenta, envio automático) ainda vale.
 export const TOLERANCIA_ENVIO_MS = 2 * 60 * 1000;
+/** Cor de fundo na lista do professor e do aluno (igual ao app antigo); '' = sem cor. */
+export const CORES = ['azul', 'verde', 'amarelo', 'laranja', 'rosa', 'lilas', 'ciano', 'cinza'];
+export const corValida = (c) => (CORES.includes(String(c || '')) ? String(c) : '');
 const FAIXAS_PADRAO = { faixaBasico: 40, faixaIntermediario: 60, faixaAvancado: 80 };
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
@@ -33,7 +36,7 @@ function doDoc(d) {
   try { questoes = JSON.parse(d.questoesJson || '[]'); } catch (e) { /* corrompido: sem questões */ }
   return {
     id: d.id, tipo: d.tipo, serie: d.serie, mes: d.mes || '', titulo: d.titulo, conteudo: d.conteudo || '', status: d.status || 'rascunho',
-    monitorar: d.monitorar !== false, tempo: Number(d.tempo) || 0, aberturas: d.aberturas || {}, aberturasReescrita: d.aberturasReescrita || {}, questoes,
+    monitorar: d.monitorar !== false, tempo: Number(d.tempo) || 0, cor: corValida(d.cor), aberturas: d.aberturas || {}, aberturasReescrita: d.aberturasReescrita || {}, questoes,
     tda: d.tipo === 'tda' ? (() => { try { return JSON.parse(d.tdaJson || 'null'); } catch (e) { return null; } })() : null,
   };
 }
@@ -151,7 +154,7 @@ export async function alunoListarQuestionarios(eu) {
   const feitos = new Set(minhas.docs.map((d) => d.data().questionarioId));
   return qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda' && !feitos.has(q.id)).map((q) => {
     const a = disponivel(q, eu.turma);
-    return a && { id: q.id, titulo: q.titulo, tipo: q.tipo, total: q.questoes.length, restanteMs: a.restanteMs, ate: a.ate };
+    return a && { id: q.id, titulo: q.titulo, tipo: q.tipo, cor: q.cor, total: q.questoes.length, restanteMs: a.restanteMs, ate: a.ate };
   }).filter(Boolean);
 }
 
@@ -227,7 +230,7 @@ export async function profListarQuestionarios(eu) {
   alunos.docs.forEach((d) => { serieDe[d.id] = d.data().serie; });
   const agora = Date.now();
   return qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda').map((q) => ({
-    id: q.id, tipo: q.tipo, serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status, monitorar: q.monitorar, tempo: q.tempo,
+    id: q.id, tipo: q.tipo, serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status, monitorar: q.monitorar, tempo: q.tempo, cor: q.cor,
     total: q.questoes.length,
     // Só alunos da lista hoje e da série do questionário.
     respostas: respostas.docs.filter((r) => r.data().questionarioId === q.id && serieDe[r.data().email] === q.serie).length,

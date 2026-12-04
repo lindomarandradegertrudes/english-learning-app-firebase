@@ -24,7 +24,7 @@ const SELO_TDA = {
 function blocoTdas(ts) {
   if (!ts || !ts.length) return '';
   return `<h2 class="serie-titulo">✍️ TDAs</h2><div class="lista-ativ">${ts.map((t) => `
-    <a class="panel ativ tda" href="./tda.html?id=${encodeURIComponent(t.id)}">
+    <a class="panel ativ tda${t.cor ? ' cor-' + esc(t.cor) : ''}" href="./tda.html?id=${encodeURIComponent(t.id)}">
       ${SELO_TDA[t.situacao](t)}<b>${esc(t.titulo)}</b>
       <span class="info">${t.recuperacao && t.recuperacao.liberada ? '🔁 Recuperação liberada até ' + esc(t.recuperacao.ate)
         : t.reescrita && t.reescrita.aberta ? '✍️ Reescrita aberta' + (t.reescrita.ate ? ' até ' + esc(t.reescrita.ate) : '') + (t.reescrita.enviada ? ' · pode atualizar' : '')
@@ -72,7 +72,7 @@ function cartaoGrupo(g) {
 function atividades(qs, ts) {
   if (!qs || !qs.length) return blocoTdas(ts);
   return `<h2 class="serie-titulo">📝 TO DO · <span class="serie-num">responda agora</span></h2><div class="lista-ativ">${qs.map((q) => `
-    <a class="panel ativ" href="./questionario.html?id=${encodeURIComponent(q.id)}">
+    <a class="panel ativ${q.cor ? ' cor-' + esc(q.cor) : ''}" href="./questionario.html?id=${encodeURIComponent(q.id)}">
       <span class="selo-missao andando">${esc(TIPO_Q[q.tipo] || 'Questionário')}</span><b>${esc(q.titulo)}</b>
       <span class="info">${q.total} questões${q.ate ? ' · aberto até ' + esc(q.ate) : ''}</span></a>`).join('')}</div>` + blocoTdas(ts);
 }

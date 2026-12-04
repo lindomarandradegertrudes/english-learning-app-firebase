@@ -4,6 +4,7 @@
  */
 import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
+import { montarEditor, abrirEditor } from './prof-editor-quest.js';
 
 const ABAS = {};
 
@@ -50,7 +51,7 @@ function linhaAbrir(q) {
 function desenhar() {
   $(p + 'lista').innerHTML = lista.length ? `<div class="table-wrap"><table class="tabela-prof">
     <thead><tr><th>${ehTda ? 'TDA' : 'Questionário'}</th><th>Situação</th><th>Turmas</th><th>${ehTda ? 'Entregas' : 'Respostas'}</th><th></th></tr></thead>
-    <tbody>${lista.map((q) => `<tr>
+    <tbody>${lista.map((q) => `<tr${q.cor ? ` class="cor-${esc(q.cor)}"` : ''}>
       <td><b>${esc(q.titulo)}</b><div class="pt">${esc(TIPO[q.tipo] || q.tipo)} · ${esc(q.serie)} · ${esc(q.mes)}${ehTda ? (q.modo === 'grupo' ? ' · 👥 em grupo' : ' · individual') : ' · ' + q.total + ' questões'} · ${q.tempo ? q.tempo + ' min' : 'sem limite de tempo'}${q.monitorar ? '' : ' · sem monitorar saídas'}</div></td>
       <td><span class="situacao ${q.status === 'aberto' ? 'aberto' : ''}">${SITUACAO[q.status] || q.status}</span></td>
       <td>${turmasHtml(q)}</td>
@@ -58,6 +59,7 @@ function desenhar() {
       <td class="acoes">
         <a class="btn" href="./${ehTda ? 'tda-resultados' : 'quest-resultados'}.html?id=${encodeURIComponent(q.id)}">${ehTda ? 'Corrigir' : 'Resultados'}</a>
         <button class="btn" type="button" data-abrir="${esc(q.id)}">Abrir</button>
+        <button class="btn alt" type="button" data-editar="${esc(q.id)}">Editar</button>
         ${q.status === 'aberto' ? `<button class="btn alt" type="button" data-status="${esc(q.id)}" data-para="encerrado">Encerrar</button>` : ''}
         <a class="btn alt" href="./${ehTda ? 'tda' : 'questionario'}.html?id=${encodeURIComponent(q.id)}" title="Ver como aluno, sem gravar">${ehTda ? 'Ver' : 'Testar'}</a>
         ${ehTda && q.podeMudarModo ? `<button class="btn alt" type="button" data-modo="${esc(q.id)}" data-para="${q.modo === 'grupo' ? 'individual' : 'grupo'}" title="Só enquanto nenhum aluno começou">${q.modo === 'grupo' ? '👤 Tornar individual' : '👥 Tornar em grupo'}</button>` : ''}
@@ -115,7 +117,8 @@ function montar(el) {
       </details>`}
       <div class="aviso-pagina" id="${p}aviso" aria-live="polite"></div>
     </div>
-    <div class="panel caixa" id="${p}painel-lista"><h2>${ehTda ? 'TDAs' : 'Questionários'}</h2>
+    <div class="panel caixa" id="${p}painel-lista"><div class="linha-turma"><h2>${ehTda ? 'TDAs' : 'Questionários'}</h2><span class="espaco"></span>
+      <button class="btn" type="button" id="${p}novo">${ehTda ? '+ Nova TDA' : '+ Novo questionário'}</button></div>
       <p>Clique numa turma aberta (com o horário) para encerrar só ela. <b>Encerrar</b> fecha para todas.</p>
       <div id="${p}lista"><div class="carregando">Carregando…</div></div></div>`;
 
@@ -138,9 +141,11 @@ function montar(el) {
     try { await navigator.clipboard.writeText(pedidoIa()); aviso('✅ Pedido copiado. Cole no claude.ai.'); } catch (e) { aviso('Não deu para copiar automaticamente. Tente de novo.', true); }
   };
 
+  $(p + 'novo').onclick = () => editar('', ehTda ? 'tda' : 'mensal');
   $(p + 'lista').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.editar) { editar(b.dataset.editar); return; }
     if (b.dataset.abrir) { abrindo = abrindo === b.dataset.abrir ? '' : b.dataset.abrir; desenhar(); return; }
     if (b.hasAttribute('data-cancelar-abrir')) { abrindo = ''; desenhar(); return; }
     if (b.dataset.confirmarAbrir) {
@@ -209,12 +214,17 @@ function aplicarFiltro() {
   if (filtro !== 'quest') ABAS.tda.abrir();
 }
 
+/** Troca as listas pelo editor (e volta). */
+function listasVisiveis(sim) { ['caixa-filtro-quest', 'area-quest', 'area-tdas'].forEach((id) => { $(id).hidden = !sim; }); }
+function editar(id, tipo) { listasVisiveis(false); abrirEditor(id, tipo); }
+
 export function montarQuestionarios(el) {
-  el.innerHTML = `<div class="panel caixa filtro-quest"><label>Mostrar <select class="filtro" id="filtro-quest">
+  el.innerHTML = `<div class="panel caixa filtro-quest" id="caixa-filtro-quest"><label>Mostrar <select class="filtro" id="filtro-quest">
       <option value="todos">TDAs e questionários</option><option value="quest">Só questionários</option><option value="tdas">Só TDAs</option></select></label></div>
-    <div id="area-quest"></div><div id="area-tdas"></div>`;
+    <div id="area-quest"></div><div id="area-tdas"></div><div id="area-editor"></div>`;
   ABAS.quest.montar($('area-quest'));
   ABAS.tda.montar($('area-tdas'));
+  montarEditor($('area-editor'), (r) => { ABAS.quest.receber(r.questionarios); ABAS.tda.receber(r.listaTdas); }, () => { listasVisiveis(true); window.scrollTo(0, 0); });
   $('filtro-quest').onchange = () => { filtro = $('filtro-quest').value; aplicarFiltro(); };
 }
 

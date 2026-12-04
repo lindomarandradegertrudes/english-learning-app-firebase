@@ -14,7 +14,7 @@
 import { db, erro } from './base.js';
 import { SERIES } from './regras.js';
 import {
-  lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido,
+  lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido, corValida,
   TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
 } from './questionarios.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
@@ -165,7 +165,7 @@ export async function alunoListarTdas(eu) {
     })() : null;
     return {
       reescrita: rw, recuperacao: minhasRec[q.id] || null,
-      id: q.id, titulo: q.titulo, mes: q.mes, aberta: !!ab, ate: ab ? ab.ate : '', situacao, nota: situacao === 'corrigida' ? notas[q.id] : null,
+      id: q.id, titulo: q.titulo, mes: q.mes, aberta: !!ab, ate: ab ? ab.ate : '', situacao, nota: situacao === 'corrigida' ? notas[q.id] : null, cor: corValida(q.cor),
       aguardando: !ab && q.status === 'aberto' && Number(q.tempo) > 0,
     };
   }).filter((t) => t.aberta || t.aguardando || t.situacao !== 'pendente').sort((a, b) => b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo));
@@ -304,7 +304,7 @@ export async function alunoGrupoTda(eu, id, alvo, acao) {
 }
 
 /** Já há trabalho de aluno nesta TDA (entrega, rascunho ou grupo)? */
-async function jaComecou(tdaId) {
+export async function jaComecou(tdaId) {
   const r = await Promise.all(['entregas', 'rascunhos', 'equipes'].map((c) => db().collection(c).where('tdaId', '==', tdaId).limit(1).get()));
   return r.some((x) => !x.empty);
 }
@@ -349,7 +349,7 @@ export async function profListarTdas(eu) {
     try { modo = JSON.parse(q.tdaJson || '{}').modo === 'grupo' ? 'grupo' : 'individual'; } catch (e) { /* individual */ }
     return {
       modo, podeMudarModo: !comecadas.has(q.id),
-      id: q.id, tipo: 'tda', serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status || 'rascunho', monitorar: q.monitorar !== false, tempo,
+      id: q.id, tipo: 'tda', serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status || 'rascunho', monitorar: q.monitorar !== false, tempo, cor: corValida(q.cor),
       entregas: nEnt[q.id] || 0, corrigidas: nCor[q.id] || 0,
       turmas: (turmas[q.serie] || []).map((t) => {
         const ate = Number(aberturas[t]) || 0;

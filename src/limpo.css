@@ -96,3 +96,38 @@ button.chip-turma.aberta { border-color: var(--ok); }
 .link-box .btn { font-size: .85rem; padding: 4px 10px; }
 input.largo { width: min(100%, 420px); }
 form.cadastro { max-width: 520px; }
+
+/* Cor escolhida pelo professor para cada TDA/questionário (tons suaves, o texto continua legível), como no app antigo */
+.cor-azul { --cor-item: #e7f5ff; --cor-borda: #74c0fc; } .cor-verde { --cor-item: #ebfbee; --cor-borda: #8ce99a; }
+.cor-amarelo { --cor-item: #fff9db; --cor-borda: #ffe066; } .cor-laranja { --cor-item: #fff4e6; --cor-borda: #ffc078; }
+.cor-rosa { --cor-item: #fff0f6; --cor-borda: #faa2c1; } .cor-lilas { --cor-item: #f3f0ff; --cor-borda: #b197fc; }
+.cor-ciano { --cor-item: #e3fafc; --cor-borda: #66d9e8; } .cor-cinza { --cor-item: #f1f3f5; --cor-borda: #ced4da; }
+.tabela-prof tr[class*="cor-"] > td { background: var(--cor-item); }
+.tabela-prof tr[class*="cor-"] > td:first-child { box-shadow: inset 4px 0 0 var(--cor-borda); }
+.ativ { background: var(--cartao); }
+.ativ[class*="cor-"] { background: var(--cor-item); border-left: 4px solid var(--cor-borda); }
+.paleta-cores { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
+.paleta-cores label { display: inline-flex; cursor: pointer; margin: 0; }
+.paleta-cores input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.paleta-cores span { width: 30px; height: 30px; border-radius: 50%; background: var(--cor-item, #fff); border: 2px solid var(--cor-borda, #ced4da); display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; color: var(--suave); }
+.paleta-cores input:checked + span { outline: 3px solid #4c6ef5; outline-offset: 2px; }
+.paleta-cores input:focus-visible + span { outline: 3px dashed #4c6ef5; outline-offset: 2px; }
+
+/* Editor de questionários e TDAs */
+.ed-campos label { font-weight: 600; }
+.ed-campos .marca, .ed-habs .marca, .ed-rubrica .marca { font-weight: 400; align-items: flex-start; }
+.ed-campos textarea, .so-tda textarea { width: 100%; }
+.ed-questao textarea { margin-top: 8px; }
+.ed-alt { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-weight: 400; }
+.ed-alt input.filtro { flex: 1; }
+.ed-habs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
+.ed-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 700px) { .ed-2col { grid-template-columns: 1fr; } }
+.ed-rubrica textarea { min-height: 90px; min-width: 140px; font-family: inherit; }
+.ed-rubrica td { vertical-align: top; }
+#impressao-rel .ed-imp-cab { border-bottom: 1px solid #999; padding-bottom: 8px; margin-bottom: 12px; display: grid; gap: 6px; }
+#impressao-rel .ed-imp-q { margin: 14px 0; break-inside: avoid; }
+#impressao-rel .ed-imp-apoio { white-space: pre-wrap; border-left: 3px solid #999; padding: 4px 10px; margin: 6px 0; }
+#impressao-rel .ed-imp-quebra { break-before: page; }
+#impressao-rel .ed-imp-folha { border-collapse: collapse; }
+#impressao-rel .ed-imp-folha th, #impressao-rel .ed-imp-folha td { border: 1px solid #666; padding: 4px 8px; min-width: 28px; text-align: center; }

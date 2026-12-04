@@ -136,7 +136,7 @@ export async function carregarExtras(forcar) {
   extrasLidasEm = Date.now();
 }
 
-async function criarHabilidade(serie, nome, codigo) {
+export async function criarHabilidade(serie, nome, codigo) {
   nome = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const igual = (HABILIDADES[serie] || []).find((h) => semAcento(h.nome) === semAcento(nome));
   if (igual) return igual.id;

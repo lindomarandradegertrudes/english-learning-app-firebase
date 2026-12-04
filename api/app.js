@@ -22,6 +22,7 @@ import * as dificuldades from './_lib/dificuldades.js';
 import * as relJogos from './_lib/rel-jogos.js';
 import * as virada from './_lib/virada.js';
 import * as migracao from './_lib/migracao.js';
+import * as editor from './_lib/editor.js';
 
 /** Ações que o aluno da escola pode chamar antes de estar na lista (cadastro pelo link). */
 const SEM_CADASTRO = new Set(['alunoCadastroInfo', 'alunoCadastrar']);
@@ -123,6 +124,9 @@ const ACOES = {
   alunoMeuGrupo: grupos.alunoMeuGrupo,
   alunoGrupoTda: tdas.alunoGrupoTda,
   profModoTda: tdas.profModoTda,
+  profEditorQuestionario: editor.profEditorQuestionario,
+  profSalvarQuestionario: editor.profSalvarQuestionario,
+  profNovaHabilidade: editor.profNovaHabilidade,
   profHistoricoEquipe: tdas.profHistoricoEquipe,
   profHabilidadesTda: tdas.profHabilidadesTda,
   profGruposResumo: grupos.profGruposResumo,
