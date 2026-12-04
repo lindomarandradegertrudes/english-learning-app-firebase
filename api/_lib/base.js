@@ -68,9 +68,15 @@ export async function quem(req, semCadastro) {
   }
   const email = String(d.email || '').toLowerCase();
   if (!email || d.email_verified === false) throw erro('Esta conta Google não tem e-mail confirmado.', 403);
-  const professor = lista(process.env.PROFESSORES).includes(email);
+  // Professores: os da Vercel (fixos) + os da aba Configurações. Equipe diretiva: só leitura (app.js recusa o resto).
+  let professor = professoresFixos().includes(email), equipe = false;
+  if (!professor) {
+    const c = await configPainel();
+    professor = c.professores.includes(email);
+    equipe = !professor && c.equipe.includes(email);
+  }
   const dominios = lista(process.env.DOMINIOS_ALUNOS);
-  if (professor) return { email, nome: String(d.name || ''), professor, turma: '', serie: '' };
+  if (professor || equipe) return { email, nome: String(d.name || ''), professor: true, equipe, turma: '', serie: '' };
   if (!dominios.length) throw erro('O app ainda não foi configurado (falta DOMINIOS_ALUNOS).', 500);
   if (!dominios.includes(email.split('@')[1])) throw erro('Use a sua conta Google da escola.', 403);
   const a = await buscarAluno(email);
@@ -78,6 +84,20 @@ export async function quem(req, semCadastro) {
   if (!a) throw Object.assign(erro('Você ainda não está cadastrado. Abra a página inicial do app (Missions) para fazer o seu cadastro.', 403), { codigo: 'semCadastro' });
   return { email, nome: a.nome, professor: false, turma: a.turma, serie: a.serie, cadastrado: true };
 }
+
+// ---------- Configurações do painel (config/painel): professores, equipe diretiva, Canva ----------
+// Cópia na memória por 60 s (cada clique não relê). Quem salva esquece a cópia deste servidor.
+export const professoresFixos = () => lista(process.env.PROFESSORES);
+let PAINEL = null;
+export async function configPainel(forcar) {
+  if (!forcar && PAINEL && PAINEL.ate > Date.now()) return PAINEL.v;
+  const s = await db().collection('config').doc('painel').get();
+  const d = s.exists ? s.data() : {};
+  const v = { professores: lista((d.professores || []).join(',')), equipe: lista((d.equipe || []).join(',')), canvaBloqueado: d.canvaBloqueado === true };
+  PAINEL = { v, ate: Date.now() + 60000 };
+  return v;
+}
+export const esquecerConfigPainel = () => { PAINEL = null; };
 
 // ---------- Lista de alunos (coleção "alunos", id = e-mail) ----------
 // Cópia na memória do servidor por 60 s: cada clique do aluno não precisa reler o cadastro.

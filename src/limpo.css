@@ -143,3 +143,17 @@ form.cadastro { max-width: 520px; }
 .tm-barra { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--borda); margin-top: 4px; }
 .tm-barra span { display: block; height: 100%; }
 .form-aluno { background: var(--primaria-clara); border-radius: 8px; padding: 4px 14px; margin: 8px 0; }
+
+/* ---------- Equipe diretiva: só ver (igual ao app antigo; o servidor também recusa qualquer alteração) ---------- */
+.faixa-equipe { background: #e7f5ff; color: #1864ab; text-align: center; padding: 6px 12px; font-size: .9rem; border-radius: 8px; margin: 8px 0; }
+body[data-equipe="1"] .so-prof,
+body[data-equipe="1"] :is([data-aba="grupos"], [data-aba="jogos"], [data-aba="habilidades"], [data-aba="reljogos"], [data-aba="config"],
+  #mudar-cadastro, #tm-renomear, #tm-excluir, [data-saida], #novo-aluno, #form-aluno, [data-editar-aluno], [data-excluir-aluno], #migracao-area, #virada-area,
+  [data-abrir], [data-editar], [data-excluir], [data-liberar], [data-modo], [data-status], [data-encerrar-turma], [data-confirmar-abrir],
+  [data-apagar], #lancar, input.lancar,
+  [data-descartar], [data-papel], [data-salvar], [data-salvar-papel], [data-fb-add], [data-fb-remover], [data-rw-abrir], [data-rw-encerrar],
+  [data-rec]:not([data-rec="fechar-resp"]), [data-rec-reabrir], [data-rec-remover], [data-rec-zerar], #painel-rec input[type="checkbox"],
+  #form-aula, [data-editar-aula], [data-excluir-aula], [data-editar-periodo], [data-excluir-periodo], [data-todos], #dia-excel, #dia-fechar,
+  #rel-exportar) { display: none !important; }
+body[data-equipe="1"] [data-aula] { pointer-events: none; }
+body[data-equipe="1"] [data-trocar] { pointer-events: none; appearance: none; border-color: transparent; background: none; }

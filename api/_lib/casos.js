@@ -152,6 +152,7 @@ const daMinhaSerie = (eu, serie) => eu.professor || serie === SERIE_TODAS || ser
  * O professor vê todas as versões, uma por linha.
  */
 export async function alunoListarCasos(eu) {
+  if (eu.equipe) return { equipe: true, professor: true, email: eu.email, casos: [], ciclos: [] }; // a página manda ao painel
   const [todos, minhas] = await Promise.all([casosDaLista(), jogadasDoAluno(eu.email)]);
   const daSerie = todos.filter((c) => daMinhaSerie(eu, c.serie) && (eu.professor || c.status === 'aberto'));
   const item = (c, j, jogadas) => ({

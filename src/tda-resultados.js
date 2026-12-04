@@ -90,7 +90,7 @@ function painelIa() {
   const linha = (a) => { const x = iaDe(a); return `<tr><td><input type="checkbox" data-ia-aluno="${esc(a.email)}"${x.podePedir ? '' : ' disabled'}${ia.marcados.has(a.email) ? ' checked' : ''}></td>
     <td><b>${a.equipe ? '👥 Grupo ' + esc(a.equipe.numero) : esc(a.nome)}</b>${a.equipe ? `<div class="pt">${a.equipe.nomes.map(esc).join(', ')}</div>` : ''}</td><td>${esc(a.turma)}</td>
     <td>${x.rascunho ? '<span class="chip-ia">🤖 rascunho pronto</span>' : x.podePedir ? '<span class="pt">sem rascunho</span>' : '<span class="pt">texto muito curto: corrija à mão</span>'}</td></tr>`; };
-  return `<div class="panel caixa">
+  return `<div class="panel caixa so-prof">
     <div class="linha-turma"><h2 style="margin:0">🤖 Corrigir com IA</h2>
       <button class="btn alt" type="button" data-ia="abrir">${ia.aberto ? 'Fechar' : 'Abrir'}</button></div>
     <p class="pt">Opcional. O app monta pedidos de até ${dados.ia.lote} alunos${emGrupo() ? ' ou grupos (cada grupo vai uma vez, e o rascunho vale para todos do grupo)' : ''} com a rubrica e os textos (cada aluno só com um código e o primeiro nome)

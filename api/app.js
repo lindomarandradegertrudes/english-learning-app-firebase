@@ -2,7 +2,7 @@
  * Única função do servidor (Vercel): recebe { acao, args } e chama a ação com quem está logado.
  * Uma função só = fica "acordada" para todas as ações e cabe no limite do plano gratuito.
  */
-import { quem, situacaoChave } from './_lib/base.js';
+import { quem, situacaoChave, erro } from './_lib/base.js';
 import * as casos from './_lib/casos.js';
 import * as alunos from './_lib/alunos.js';
 import * as quest from './_lib/questionarios.js';
@@ -24,11 +24,30 @@ import * as virada from './_lib/virada.js';
 import * as migracao from './_lib/migracao.js';
 import * as editor from './_lib/editor.js';
 import * as turmas from './_lib/turmas.js';
+import * as config from './_lib/config.js';
 
 /** Ações que o aluno da escola pode chamar antes de estar na lista (cadastro pelo link). */
 const SEM_CADASTRO = new Set(['alunoCadastroInfo', 'alunoCadastrar']);
 
+/**
+ * Equipe diretiva (igual ao app antigo): só ver Turmas, Alunos, Questionários/TDAs, Entregas diárias e Relatórios.
+ * Qualquer outra ação é recusada aqui, mesmo que alguém chame direto.
+ */
+const LEITURA_EQUIPE = new Set([
+  'profAcesso', 'alunoListarCasos', 'profTurmas', 'profListarAlunos',
+  'profListarQuestionarios', 'profResultadosQuestionario', 'profListarTdas', 'profResultadosTda', 'profEntregaTda',
+  'profReescritaTda', 'profHistoricoEquipe', 'profRespostasRecuperacao',
+  'profDiariasDados', 'profRelatorioGeral', 'profEvolucaoAluno', 'profRelatorioRecuperacoes',
+]);
+
+/** A equipe diretiva só chama as ações de leitura; professor e aluno seguem as regras de cada ação. */
+export const podeChamar = (eu, acao) => !eu.equipe || LEITURA_EQUIPE.has(acao);
+export const acoesEquipeSemFuncao = () => [...LEITURA_EQUIPE].filter((a) => !ACOES[a]);
+
 const ACOES = {
+  profAcesso: config.profAcesso,
+  profConfig: config.profConfig,
+  profSalvarConfig: config.profSalvarConfig,
   alunoListarCasos: casos.alunoListarCasos,
   alunoAbrirCaso: casos.alunoAbrirCaso,
   alunoVerificar: casos.alunoVerificar,
@@ -179,8 +198,9 @@ export default async function handler(req, res) {
     const fn = Object.prototype.hasOwnProperty.call(ACOES, corpo.acao) ? ACOES[corpo.acao] : null;
     if (!fn) return res.status(400).json({ ok: false, erro: 'Ação desconhecida.' });
     const [eu] = await Promise.all([quem(req, SEM_CADASTRO.has(corpo.acao)), carregarExtras()]); // habilidades novas no catálogo (relidas a cada 60 s)
+    if (!podeChamar(eu, corpo.acao)) throw erro('Acesso da equipe diretiva: somente leitura.', 403);
     const r = await fn(eu, ...(Array.isArray(corpo.args) ? corpo.args : []));
-    return res.status(200).json({ ok: true, r });
+    return res.status(200).json({ ok: true, r, ...(eu.equipe ? { equipe: true } : {}) });
   } catch (e) {
     if (e && e.publico) return res.status(e.status || 400).json({ ok: false, erro: e.message, ...(e.codigo ? { codigo: e.codigo } : {}) });
     console.error(e);

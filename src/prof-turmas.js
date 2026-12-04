@@ -60,7 +60,7 @@ function desenharTurma() {
   area.innerHTML = `<div class="linha-turma"><h2 style="margin:0">Turma ${esc(escolhida)}</h2><span class="pt">${t.total} aluno${t.total === 1 ? '' : 's'}</span><span class="espaco"></span>
       <button class="btn alt" type="button" id="tm-renomear">Renomear</button>
       <button class="btn alt" type="button" id="tm-excluir" ${t.total ? 'disabled title="Só turma sem alunos"' : ''}>Excluir turma</button></div>
-    <div id="tm-renomear-form" class="linha-turma" hidden><label>Novo nome <input class="filtro" id="tm-novo-nome" placeholder="${esc(escolhida.slice(0, 2))}D" style="width:90px"></label>
+    <div id="tm-renomear-form" class="linha-turma so-prof" hidden><label>Novo nome <input class="filtro" id="tm-novo-nome" placeholder="${esc(escolhida.slice(0, 2))}D" style="width:90px"></label>
       <button class="btn" type="button" id="tm-renomear-ok">Renomear</button><span class="pt">Notas, entregas, diárias, ciclos e grupos acompanham. A série continua a mesma.</span></div>
     <p class="aviso-pagina" id="aviso-turma" aria-live="polite"></p>
     ${alunos.length ? `<div class="table-wrap"><table class="tabela-prof"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Turma</th><th></th></tr></thead><tbody>
@@ -69,10 +69,10 @@ function desenharTurma() {
         <td><select class="filtro" data-trocar="${esc(a.email)}" title="Trocar de turma">${outras.map((x) => `<option${x === escolhida ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></td>
         <td class="acoes"><button class="btn alt" type="button" data-saida="${esc(a.email)}">Saída</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="vazio">Nenhum aluno nesta turma.</p>'}
-    <h3 class="sub">+ Entrada de aluno</h3>
+    <div class="so-prof"><h3 class="sub">+ Entrada de aluno</h3>
     <p class="linha-turma"><input class="filtro" id="tm-add-nome" placeholder="Nome completo" style="flex:1;min-width:200px">
       <input class="filtro" id="tm-add-email" placeholder="e-mail da escola" style="flex:1;min-width:220px">
-      <button class="btn" type="button" id="tm-add">Adicionar à ${esc(escolhida)}</button></p>`;
+      <button class="btn" type="button" id="tm-add">Adicionar à ${esc(escolhida)}</button></p></div>`;
 }
 
 /** Ao abrir a aba: relê sempre (os números mudam com os cadastros e as notas). */
@@ -93,7 +93,7 @@ export function montarTurmas(el, aoMudar) {
     </div>
     <div class="panel caixa">
       <div class="linha-turma"><h2 style="margin:0">Turmas</h2><span class="espaco"></span><span class="pt" id="total-alunos"></span></div>
-      <p class="linha-turma"><input class="filtro" id="tm-nova" placeholder="ex.: 6ºD" style="width:100px"><button class="btn alt" type="button" id="tm-criar">+ Nova turma</button></p>
+      <p class="linha-turma so-prof"><input class="filtro" id="tm-nova" placeholder="ex.: 6ºD" style="width:100px"><button class="btn alt" type="button" id="tm-criar">+ Nova turma</button></p>
       <p class="aviso-pagina" id="aviso-turmas" aria-live="polite"></p>
       <div id="tm-series"><div class="carregando">Carregando…</div></div>
     </div>

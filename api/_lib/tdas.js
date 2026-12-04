@@ -11,7 +11,7 @@
  *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js); da reescrita: {tda#r~email}
  *   reescritas/{tda~email} a reescrita (ver reescritas.js). Na resposta, percentualTda = nota da 1ª entrega e percentual = a que vale.
  */
-import { db, erro } from './base.js';
+import { db, erro, configPainel } from './base.js';
 import { SERIES } from './regras.js';
 import {
   lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido, corValida,
@@ -195,7 +195,7 @@ export async function alunoAbrirTda(eu, id) {
   return {
     modoTda: q.tda.modo, grupo,
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
-    restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva,
+    restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva && !(await configPainel()).canvaBloqueado,
     situacao: q.tda.situacao, produto: q.tda.produto, tarefas: q.tda.tarefas, criterios: q.tda.criterios,
     // A rubrica só aparece para o aluno depois da correção, junto com os níveis que ele recebeu.
     rubrica: correcao ? q.tda.rubrica.map((x) => ({ criterio: x.criterio, n4: x.n4, n3: x.n3, n2: x.n2, n1: x.n1 })) : null,
@@ -208,6 +208,7 @@ export async function alunoAbrirTda(eu, id) {
 /** Confere se o aluno ainda pode mexer na TDA (aberta, não corrigida). Devolve { q }. */
 async function podeEditar(eu, id) {
   const { q } = await lerTda(id);
+  if ((await configPainel()).canvaBloqueado) q.tda.canva = false; // Configurações: Canva bloqueado em todas as TDAs
   if (q.serie !== eu.serie) throw erro('Esta TDA não é da sua série.');
   if (q.status !== 'aberto') throw erro('Esta TDA não está mais recebendo entregas.');
   if (!disponivel(q, eu.turma, TOLERANCIA_ENVIO_MS)) throw erro('A TDA não está aberta agora: o seu trabalho continua salvo para a próxima aula.');

@@ -65,7 +65,7 @@ function desenhar() {
         ${ehTda && q.podeMudarModo ? `<button class="btn alt" type="button" data-modo="${esc(q.id)}" data-para="${q.modo === 'grupo' ? 'individual' : 'grupo'}" title="Só enquanto nenhum aluno começou">${q.modo === 'grupo' ? '👤 Tornar individual' : '👥 Tornar em grupo'}</button>` : ''}
         <button class="btn alt" type="button" data-excluir="${esc(q.id)}">Excluir</button>
       </td></tr>${abrindo === q.id ? linhaAbrir(q) : ''}`).join('')}</tbody></table></div>`
-    : `<p class="vazio">Nenhum${ehTda ? 'a TDA' : ' questionário'} ainda. Cole o JSON acima e clique em Importar.</p>`;
+    : `<p class="vazio">Nenhum${ehTda ? 'a TDA' : ' questionário'} ainda.<span class="so-prof"> Cole o JSON acima e clique em Importar.</span></p>`;
 }
 
 /** Pedido para colar no claude.ai: devolve o JSON no formato que o painel importa. */
@@ -99,7 +99,7 @@ function pedidoIa() {
 
 function montar(el) {
   el.innerHTML = `
-    <div class="panel caixa" id="${p}painel-importar"${ehTda ? ' hidden' : ''}>
+    <div class="panel caixa so-prof" id="${p}painel-importar"${ehTda ? ' hidden' : ''}>
       <h2>Importar questionários e TDAs</h2>
       <p>Cole o JSON (o mesmo formato do app atual e do planejamento). Questionários e TDAs podem vir juntos: cada um vai para a sua lista e entra como <b>rascunho</b>.
         Do planejamento, só a TDA final de cada série/mês entra. TDA com "modo": "grupo" entra em grupo (dá para trocar no botão enquanto ninguém começou).</p>
@@ -118,8 +118,8 @@ function montar(el) {
       <div class="aviso-pagina" id="${p}aviso" aria-live="polite"></div>
     </div>
     <div class="panel caixa" id="${p}painel-lista"><div class="linha-turma"><h2>${ehTda ? 'TDAs' : 'Questionários'}</h2><span class="espaco"></span>
-      <button class="btn" type="button" id="${p}novo">${ehTda ? '+ Nova TDA' : '+ Novo questionário'}</button></div>
-      <p>Clique numa turma aberta (com o horário) para encerrar só ela. <b>Encerrar</b> fecha para todas.</p>
+      <button class="btn so-prof" type="button" id="${p}novo">${ehTda ? '+ Nova TDA' : '+ Novo questionário'}</button></div>
+      <p class="so-prof">Clique numa turma aberta (com o horário) para encerrar só ela. <b>Encerrar</b> fecha para todas.</p>
       <div id="${p}lista"><div class="carregando">Carregando…</div></div></div>`;
 
   $(p + 'importar').onclick = () => acao($(p + 'importar'), async () => {

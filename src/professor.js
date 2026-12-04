@@ -14,6 +14,7 @@ import { montarCiclos } from './prof-ciclos.js';
 import { montarVirada, abrirVirada } from './prof-virada.js';
 import { montarMigracao, abrirMigracao } from './prof-migracao.js';
 import { montarTurmas, abrirTurmas } from './prof-turmas.js';
+import { montarConfig, abrirConfig } from './prof-config.js';
 
 let casos = [];
 let alunos = [];
@@ -139,8 +140,7 @@ function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; if (r.turmas) 
 async function abrirAlunos() {
   if (abrirAlunos.feito) return;
   abrirAlunos.feito = true;
-  abrirVirada();
-  abrirMigracao();
+  if (!equipe) { abrirVirada(); abrirMigracao(); }
   try { receberAlunos(await chamar('profListarAlunos')); } catch (e) {
     abrirAlunos.feito = false;
     $('lista-alunos').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
@@ -148,10 +148,14 @@ async function abrirAlunos() {
 }
 
 const ABAS = [['turmas', 'Turmas'], ['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
-  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos']];
+  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos'], ['config', 'Configurações']];
+/** Abas que a equipe diretiva vê (igual ao app antigo). */
+const ABAS_EQUIPE = ['turmas', 'alunos', 'questionarios', 'diarias', 'relatorios'];
+let equipe = false;
 
 /** "so" = filtro da aba Questionários ('tdas' quando o endereço é #tdas). */
 function mostrarAba(qual, so) {
+  if (equipe && !ABAS_EQUIPE.includes(qual)) qual = 'turmas';
   document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === qual));
   ABAS.forEach(([k]) => { $('aba-' + k).hidden = qual !== k; });
   history.replaceState(null, '', qual === 'turmas' ? location.pathname : '#' + qual);
@@ -163,11 +167,19 @@ function mostrarAba(qual, so) {
   if (qual === 'habilidades') abrirHabilidades();
   if (qual === 'relatorios') abrirRelatorios();
   if (qual === 'reljogos') abrirRelJogos();
+  if (qual === 'config') abrirConfig();
 }
 
 (async () => {
   const u = await exigirLogin();
-  mostrarConta(u, ' · <a href="./">Missões</a>');
+  let acesso;
+  try { acesso = await chamar('profAcesso'); } catch (e) {
+    mostrarConta(u, ' · <a href="./">Missões</a>');
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>Acesso não autorizado</h2><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  equipe = acesso.equipe;
+  mostrarConta(u, equipe ? '' : ' · <a href="./">Missões</a>');
   $('conteudo').innerHTML = `
     <nav class="abas-prof">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}"${k === 'turmas' ? ' class="ativa"' : ''}>${t}</button>`).join('')}</nav>
     <div id="aba-turmas"></div>
@@ -177,13 +189,14 @@ function mostrarAba(qual, so) {
     <div id="aba-habilidades" hidden></div>
     <div id="aba-relatorios" hidden></div>
     <div id="aba-reljogos" hidden></div>
+    <div id="aba-config" hidden></div>
     <div id="aba-alunos" hidden>
     <div class="panel caixa"><div class="linha-turma"><h2 style="margin:0">Alunos</h2><span class="espaco"></span><button class="btn" type="button" id="novo-aluno">+ Adicionar aluno</button></div>
       <p class="linha-turma"><select id="filtro-turma" class="filtro"></select><input class="filtro" type="search" id="busca-aluno" placeholder="Buscar por nome ou e-mail" style="flex:1;min-width:200px"></p>
       <div id="form-aluno" class="form-aluno" hidden></div>
       <div class="aviso-pagina" id="aviso-lista-alunos" aria-live="polite"></div>
       <div id="lista-alunos"><div class="carregando">Carregando…</div></div></div>
-    <div class="panel caixa">
+    <div class="panel caixa so-prof">
       <h2>Importar alunos</h2>
       <p>Cole a lista com <b>nome, e-mail e turma</b>, um aluno por linha. Pode copiar as colunas da planilha do app atual. As colunas podem vir em qualquer ordem, e a turma pode ser escrita como 6ºA, 6A ou 6º A.</p>
       <p>Quem já está na lista tem o nome e a turma atualizados. Ninguém é apagado. Quem não estiver na lista também pode se cadastrar sozinho pelo link da aba Turmas (enquanto o cadastro estiver aberto).</p>
@@ -191,7 +204,7 @@ function mostrarAba(qual, so) {
       <p><button class="btn" type="button" id="importar-alunos">Importar lista</button></p>
       <div class="aviso-pagina" id="aviso-alunos" aria-live="polite"></div>
     </div>
-    <div class="panel caixa"><h2>Níveis</h2>
+    <div class="panel caixa so-prof"><h2>Níveis</h2>
       <p>O nível vem da média de todos os questionários respondidos (diagnóstico e mensais). Média mínima (%) para cada nível; abaixo do Básico é Iniciante.</p>
       <p class="linha-turma"><label>Básico <input class="filtro num" type="number" id="faixa-b" min="1" max="100"></label>
         <label>Intermediário <input class="filtro num" type="number" id="faixa-i" min="1" max="100"></label>
@@ -227,6 +240,7 @@ function mostrarAba(qual, so) {
   montarHabilidades($('aba-habilidades'));
   montarRelatorios($('aba-relatorios'));
   montarRelJogos($('aba-reljogos'));
+  montarConfig($('aba-config'));
   montarVirada($('virada-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   montarMigracao($('migracao-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });

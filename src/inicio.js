@@ -205,6 +205,7 @@ Está certo?`)) return;
   $('conteudo').innerHTML = '<div class="carregando">Loading…</div>';
   try {
     const [r, qs, ts, dia, grupo, reforco] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null), chamar('alunoMeuReforco').catch(() => null)]);
+    if (r.equipe) { location.replace('./professor.html'); return; } // equipe diretiva: vai direto ao painel (só ver)
     desenhar(r, qs, ts, dia, grupo, reforco);
   } catch (e) {
     if (e.codigo === 'semCadastro') { cadastro(); return; }
