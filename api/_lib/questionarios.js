@@ -7,7 +7,7 @@
  *   respostas/{qid~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson, origem, respondidoEm }
  *   config/geral        { faixaBasico, faixaIntermediario, faixaAvancado }
  */
-import { db, erro } from './base.js';
+import { db, erro, ehTurmaTeste, comAlunoTeste } from './base.js';
 import { apagarTreinos } from './treinos-rec.js';
 import { SERIES } from './regras.js';
 
@@ -31,7 +31,7 @@ export const horaMin = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: 
 
 // ---------- Leitura e validação ----------
 
-function doDoc(d) {
+export function doDoc(d) {
   let questoes = [];
   try { questoes = JSON.parse(d.questoesJson || '[]'); } catch (e) { /* corrompido: sem questões */ }
   return {
@@ -139,7 +139,8 @@ export async function profSalvarFaixas(eu, f) {
 export function disponivel(q, turma, tolerancia) {
   if (q.status !== 'aberto') return null;
   if (!q.tempo) return { restanteMs: null, ate: '' };
-  const ate = Number(q.aberturas[turma]) || 0;
+  // Aluno Teste (turma "TESTE 7º"): segue qualquer turma da série (a que fecha mais tarde).
+  const ate = ehTurmaTeste(turma) ? Math.max(0, ...Object.values(q.aberturas || {}).map(Number).filter(Boolean)) : Number(q.aberturas[turma]) || 0;
   const agora = Date.now();
   if (ate + (tolerancia || 0) <= agora) return null;
   return { restanteMs: Math.max(0, ate - agora), ate: horaMin(ate) };
@@ -386,7 +387,7 @@ export async function profResultadosQuestionario(eu, id) {
     try { det = r.detalheJson ? JSON.parse(r.detalheJson) : null; } catch (e) { /* sem detalhe */ }
     respostas[r.email] = { ...r, detalhe: det };
   });
-  const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
+  const alunos = comAlunoTeste(alunosSnap.docs.map((d) => d.data()), q.serie, (e) => !!respostas[e]).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
     const r = respostas[a.email];
     return {
       email: a.email, nome: a.nome, turma: a.turma,

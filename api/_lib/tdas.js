@@ -11,7 +11,7 @@
  *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js); da reescrita: {tda#r~email}
  *   reescritas/{tda~email} a reescrita (ver reescritas.js). Na resposta, percentualTda = nota da 1ª entrega e percentual = a que vale.
  */
-import { db, erro, configPainel } from './base.js';
+import { db, erro, configPainel, comAlunoTeste, alunoTesteDoEmail, ehTurmaTeste } from './base.js';
 import { SERIES } from './regras.js';
 import {
   lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido, corValida,
@@ -194,6 +194,7 @@ export async function alunoAbrirTda(eu, id) {
   const r = rasc.exists ? rasc.data() : null;
   return {
     modoTda: q.tda.modo, grupo,
+    alunoTeste: !!eu.alunoTeste, // "🗑 Apagar o envio (teste)"
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
     restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva && !(await configPainel()).canvaBloqueado,
     situacao: q.tda.situacao, produto: q.tda.produto, tarefas: q.tda.tarefas, criterios: q.tda.criterios,
@@ -389,7 +390,8 @@ export async function profResultadosTda(eu, id) {
   ents.docs.forEach((d) => { ent[d.data().email] = d.data(); });
   const nota = {};
   notas.docs.forEach((d) => { nota[d.data().email] = d.data(); });
-  const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
+  const comTeste = comAlunoTeste(alunosSnap.docs.map((d) => d.data()), q.serie, (e) => !!(ent[e] || nota[e] || rws[e] || rec.porAluno[e] || rascunhos[e]));
+  const alunos = comTeste.sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
     const e = ent[a.email];
     const puro = e ? (e.formato === 'html' ? textoPuro(e.texto) : String(e.texto || '')) : '';
     const correcao = nota[a.email] ? correcaoDe(nota[a.email]) : null;
@@ -411,7 +413,7 @@ export async function profResultadosTda(eu, id) {
   return {
     tda: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, status: q.status, tempo: q.tempo, ...q.tda },
     turmas: [...new Set(alunos.map((a) => a.turma))].sort(), alunos,
-    reescritaTurmas: [...new Set(alunos.map((a) => a.turma))].sort().map((t) => {
+    reescritaTurmas: [...new Set(alunos.map((a) => a.turma))].filter((t) => !ehTurmaTeste(t)).sort().map((t) => {
       const ab = aberturaReescrita(q, t, 0);
       return { turma: t, aberta: ab.aberta, ate: ab.ate };
     }),
@@ -434,6 +436,8 @@ export async function profEntregaTda(eu, id, email) {
 
 async function alunoDaSerie(q, email) {
   email = String(email || '').toLowerCase();
+  const t = alunoTesteDoEmail(email);
+  if (t && t.serie === q.serie) return t;
   const s = await db().collection('alunos').doc(email).get();
   if (!s.exists || s.data().serie !== q.serie) throw erro(`Este aluno não é do ${q.serie} ano. Recarregue a página.`);
   return s.data();

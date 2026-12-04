@@ -76,6 +76,9 @@ export async function quem(req, semCadastro) {
     equipe = !professor && c.equipe.includes(email);
   }
   const dominios = lista(process.env.DOMINIOS_ALUNOS);
+  if (!professor && !equipe && (await configPainel()).demo.includes(email) && !(await buscarAluno(email))) {
+    return { email, nome: String(d.name || ''), professor: false, visitante: true, turma: '', serie: '' }; // só o link de demonstração
+  }
   if (professor || equipe) return { email, nome: String(d.name || ''), professor: true, equipe, turma: '', serie: '' };
   if (!dominios.length) throw erro('O app ainda não foi configurado (falta DOMINIOS_ALUNOS).', 500);
   if (!dominios.includes(email.split('@')[1])) throw erro('Use a sua conta Google da escola.', 403);
@@ -93,11 +96,32 @@ export async function configPainel(forcar) {
   if (!forcar && PAINEL && PAINEL.ate > Date.now()) return PAINEL.v;
   const s = await db().collection('config').doc('painel').get();
   const d = s.exists ? s.data() : {};
-  const v = { professores: lista((d.professores || []).join(',')), equipe: lista((d.equipe || []).join(',')), canvaBloqueado: d.canvaBloqueado === true };
+  const v = {
+    professores: lista((d.professores || []).join(',')), equipe: lista((d.equipe || []).join(',')), canvaBloqueado: d.canvaBloqueado === true,
+    // Link de demonstração (modo Aluno teste): ligado (padrão) e e-mails extras autorizados (além de professores e equipe).
+    demoLigado: d.demoLigado !== false, demo: lista((d.demo || []).join(',')),
+  };
   PAINEL = { v, ate: Date.now() + 60000 };
   return v;
 }
 export const esquecerConfigPainel = () => { PAINEL = null; };
+
+// ---------- Aluno Teste (um por série, turma "TESTE 7º"): fora da coleção alunos, então fora de listas e relatórios ----------
+export const ehEmailTeste = (e) => /@teste\.invalid$/.test(String(e || ''));
+export const ehTurmaTeste = (t) => /^TESTE( |$)/.test(String(t || ''));
+export function alunoTeste(serie) {
+  const n = String(serie || '').match(/[6-9]/);
+  if (!n) return null;
+  const s = n[0] + 'º';
+  return { email: `aluno.teste.${n[0]}@teste.invalid`, nome: `Aluno Teste ${s}`, turma: `TESTE ${s}`, serie: s };
+}
+export const alunoTesteDoEmail = (email) => { const m = /^aluno\.teste\.([6-9])@teste\.invalid$/.exec(String(email || '')); return m ? alunoTeste(m[1]) : null; };
+export const EMAILS_TESTE = ['6', '7', '8', '9'].map((n) => alunoTeste(n).email);
+/** Resultados de uma TDA/questionário: entra o Aluno Teste da série quando ele tem algo ali. */
+export function comAlunoTeste(alunos, serie, temDados) {
+  const t = alunoTeste(serie);
+  return t && temDados(t.email) ? alunos.concat(t) : alunos;
+}
 
 // ---------- Lista de alunos (coleção "alunos", id = e-mail) ----------
 // Cópia na memória do servidor por 60 s: cada clique do aluno não precisa reler o cadastro.

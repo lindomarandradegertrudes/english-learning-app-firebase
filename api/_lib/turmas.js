@@ -16,10 +16,10 @@ function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor po
 /** Coleções com o campo "turma" (o rótulo acompanha quando a turma é renomeada). */
 const COM_TURMA = ['alunos', 'respostas', 'entregas', 'reescritas', 'recuperacoes', 'marcacoes', 'aulas', 'equipes', 'ciclos'];
 /** Coleções com o campo "email" do aluno (o histórico acompanha quando o e-mail muda). */
-const COM_EMAIL = ['respostas', 'jogadas', 'entregas', 'rascunhos', 'rascunhosIa', 'reescritas', 'recuperacoes', 'marcacoes', 'historicoTda'];
+export const COM_EMAIL = ['respostas', 'jogadas', 'entregas', 'rascunhos', 'rascunhosIa', 'reescritas', 'recuperacoes', 'marcacoes', 'historicoTda'];
 
 /** Grava em lotes de até 400 operações. ops: funções (lote) => void. */
-async function emLotes(ops) {
+export async function emLotes(ops) {
   for (let i = 0; i < ops.length; i += 400) {
     const lote = db().batch();
     ops.slice(i, i + 400).forEach((op) => op(lote));

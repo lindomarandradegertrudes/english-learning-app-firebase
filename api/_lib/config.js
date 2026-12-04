@@ -12,7 +12,7 @@ function exigirProfessor(eu) {
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 /** Texto livre (vírgula, ponto e vírgula, espaço ou linha) → lista de e-mails sem repetição. */
-function lerEmails(texto, rotulo) {
+export function lerEmails(texto, rotulo) {
   const itens = String(texto || '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
   const ruins = itens.filter((e) => !EMAIL.test(e));
   if (ruins.length) throw erro(`${rotulo}: "${ruins[0]}" não é um e-mail.`);

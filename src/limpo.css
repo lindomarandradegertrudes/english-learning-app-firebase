@@ -147,7 +147,7 @@ form.cadastro { max-width: 520px; }
 /* ---------- Equipe diretiva: só ver (igual ao app antigo; o servidor também recusa qualquer alteração) ---------- */
 .faixa-equipe { background: #e7f5ff; color: #1864ab; text-align: center; padding: 6px 12px; font-size: .9rem; border-radius: 8px; margin: 8px 0; }
 body[data-equipe="1"] .so-prof,
-body[data-equipe="1"] :is([data-aba="grupos"], [data-aba="jogos"], [data-aba="habilidades"], [data-aba="reljogos"], [data-aba="config"],
+body[data-equipe="1"] :is([data-aba="grupos"], [data-aba="jogos"], [data-aba="habilidades"], [data-aba="reljogos"], [data-aba="alunoteste"], [data-aba="config"],
   #mudar-cadastro, #tm-renomear, #tm-excluir, [data-saida], #novo-aluno, #form-aluno, [data-editar-aluno], [data-excluir-aluno], #migracao-area, #virada-area,
   [data-abrir], [data-editar], [data-excluir], [data-liberar], [data-modo], [data-status], [data-encerrar-turma], [data-confirmar-abrir],
   [data-apagar], #lancar, input.lancar,
@@ -157,3 +157,7 @@ body[data-equipe="1"] :is([data-aba="grupos"], [data-aba="jogos"], [data-aba="ha
   #rel-exportar) { display: none !important; }
 body[data-equipe="1"] [data-aula] { pointer-events: none; }
 body[data-equipe="1"] [data-trocar] { pointer-events: none; appearance: none; border-color: transparent; background: none; }
+
+/* Link de demonstração (teste.html) */
+.tst-missao { border-bottom: 1px solid #eef0f4; padding: 6px 0; flex-wrap: wrap; }
+.tst-missao .btn { padding: 4px 10px; font-size: .85rem; }

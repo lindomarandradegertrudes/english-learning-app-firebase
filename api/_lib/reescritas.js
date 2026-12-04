@@ -11,7 +11,7 @@
  * Em grupo: o grupo (o mesmo da TDA) reescreve um texto só, um de cada vez (ver equipes.js); a reescrita enviada
  * fica igual para todos do grupo que podem reescrever.
  */
-import { db, erro } from './base.js';
+import { db, erro, ehTurmaTeste } from './base.js';
 import { idResposta, pct, horaMin, normalizarSaidas, TOLERANCIA_ENVIO_MS } from './questionarios.js';
 import { lerTda, profResultadosTda, alunoAbrirTda, alvosDaCorrecao } from './tdas.js';
 import { ehGrupo, equipeDoAluno, estadoEquipe, salvarNaEquipe } from './equipes.js';
@@ -36,7 +36,8 @@ export function podeReescrever(q, nota) {
 
 /** A reescrita está aberta para a turma? { aberta, restanteMs, ate }. */
 export function aberturaReescrita(q, turma, tolerancia) {
-  const ate = Number((q.aberturasReescrita || {})[turma]) || 0;
+  const abs = q.aberturasReescrita || {};
+  const ate = ehTurmaTeste(turma) ? Math.max(0, ...Object.values(abs).map(Number).filter(Boolean)) : Number(abs[turma]) || 0; // Aluno Teste: qualquer turma
   const agora = Date.now();
   const aberta = ate + (tolerancia || 0) > agora;
   return { aberta, restanteMs: aberta ? Math.max(0, ate - agora) : null, ate: aberta ? horaMin(ate) : '' };

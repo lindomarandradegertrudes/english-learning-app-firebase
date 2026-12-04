@@ -10,7 +10,7 @@
  * TDA em grupo: cada grupo vai uma vez só no pedido (código "G…", com os primeiros nomes) e o rascunho vale para todos do grupo.
  */
 import { createHash } from 'node:crypto';
-import { db, erro } from './base.js';
+import { db, erro, alunoTeste } from './base.js';
 import { idResposta } from './questionarios.js';
 import { lerTda, profResultadosTda, correcaoDe } from './tdas.js';
 import { idReescrita } from './reescritas.js';
@@ -82,6 +82,8 @@ async function dadosDaTda(q, alvo) {
   ]);
   const alunos = {};
   alunosSnap.docs.forEach((d) => { alunos[d.data().email] = d.data(); });
+  const teste = alunoTeste(q.serie);
+  if (teste) alunos[teste.email] = teste; // Aluno Teste: entra no pedido se tiver entrega
   // Unidade do pedido: o aluno ou o grupo inteiro (membros da série).
   const unidades = {};
   equipes.forEach((e) => {

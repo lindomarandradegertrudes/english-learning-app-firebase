@@ -15,7 +15,7 @@
  *                                           reaberta, reaberturas } | null }
  *   pacotesRec/{tdaId}       { tdaId, itens: [mesmo formato das questões], criadoEm, editadoEm }
  */
-import { db, erro } from './base.js';
+import { db, erro, alunoTesteDoEmail } from './base.js';
 import { idResposta, horaMin, normalizarSaidas } from './questionarios.js';
 import { lerTda, profResultadosTda } from './tdas.js';
 import { notaTda, atualizarNotaQueVale } from './reescritas.js';
@@ -273,7 +273,7 @@ export async function profZerarRecuperacao(eu, id, email) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
   email = String(email || '').toLowerCase();
-  const a = await db().collection('alunos').doc(email).get();
+  const a = alunoTesteDoEmail(email) ? { exists: true, data: () => alunoTesteDoEmail(email) } : await db().collection('alunos').doc(email).get();
   if (!a.exists || !/teste/i.test(a.data().nome || '')) throw erro('Só alunos com "Teste" no nome podem ter a recuperação zerada.');
   await ref(q.id, email).delete();
   await apagarTreinos(q.id, email);
@@ -458,7 +458,7 @@ export async function profRespostasRecuperacao(eu, id, email) {
   email = String(email || '').toLowerCase();
   const [r] = await lerRecuperacoes(q, email);
   if (!r || !r.avaliacao) throw erro('Este aluno ainda não começou as 10 atividades.');
-  const al = await db().collection('alunos').doc(email).get();
+  const al = alunoTesteDoEmail(email) ? { exists: true, data: () => alunoTesteDoEmail(email) } : await db().collection('alunos').doc(email).get();
   const a = r.avaliacao;
   return { nome: al.exists ? al.data().nome : email, respondidas: a.respostas.length, total: a.questoes.length,
     acertos: a.respostas.filter((x) => x.ok).length, concluida: !!a.concluidaEm, questoes: respostasAvaliacao(r) };

@@ -3,7 +3,7 @@
  * Jogos (casos), Habilidades, Relatórios e Relatórios de jogos.
  */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
-import { chamar } from './servidor.js';
+import { chamar, sairDosTestes } from './servidor.js';
 import { montarQuestionarios, abrirQuestionarios } from './prof-questionarios.js';
 import { montarDiarias, abrirDiarias } from './prof-diarias.js';
 import { montarGrupos, abrirGrupos } from './prof-grupos.js';
@@ -15,6 +15,7 @@ import { montarVirada, abrirVirada } from './prof-virada.js';
 import { montarMigracao, abrirMigracao } from './prof-migracao.js';
 import { montarTurmas, abrirTurmas } from './prof-turmas.js';
 import { montarConfig, abrirConfig } from './prof-config.js';
+import { montarAlunoTeste, abrirAlunoTeste } from './prof-aluno-teste.js';
 
 let casos = [];
 let alunos = [];
@@ -148,7 +149,7 @@ async function abrirAlunos() {
 }
 
 const ABAS = [['turmas', 'Turmas'], ['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
-  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos'], ['config', 'Configurações']];
+  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos'], ['alunoteste', 'Aluno teste'], ['config', 'Configurações']];
 /** Abas que a equipe diretiva vê (igual ao app antigo). */
 const ABAS_EQUIPE = ['turmas', 'alunos', 'questionarios', 'diarias', 'relatorios'];
 let equipe = false;
@@ -168,9 +169,11 @@ function mostrarAba(qual, so) {
   if (qual === 'relatorios') abrirRelatorios();
   if (qual === 'reljogos') abrirRelJogos();
   if (qual === 'config') abrirConfig();
+  if (qual === 'alunoteste') abrirAlunoTeste();
 }
 
 (async () => {
+  sairDosTestes(); // o painel nunca fica como Aluno Teste
   const u = await exigirLogin();
   let acesso;
   try { acesso = await chamar('profAcesso'); } catch (e) {
@@ -189,6 +192,7 @@ function mostrarAba(qual, so) {
     <div id="aba-habilidades" hidden></div>
     <div id="aba-relatorios" hidden></div>
     <div id="aba-reljogos" hidden></div>
+    <div id="aba-alunoteste" hidden></div>
     <div id="aba-config" hidden></div>
     <div id="aba-alunos" hidden>
     <div class="panel caixa"><div class="linha-turma"><h2 style="margin:0">Alunos</h2><span class="espaco"></span><button class="btn" type="button" id="novo-aluno">+ Adicionar aluno</button></div>
@@ -241,6 +245,7 @@ function mostrarAba(qual, so) {
   montarRelatorios($('aba-relatorios'));
   montarRelJogos($('aba-reljogos'));
   montarConfig($('aba-config'));
+  montarAlunoTeste($('aba-alunoteste'));
   montarVirada($('virada-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   montarMigracao($('migracao-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });

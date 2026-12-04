@@ -74,6 +74,7 @@ async function criarJogada(caso, eu, numero) {
     id, casoId: caso.id, email: eu.email, numero, status: 'andamento', pontos: 0, total: 100,
     estadoJson: JSON.stringify(estadoInicial_(caso)), finalTexto: '', finalFeedback: '',
     professor: !!eu.professor, iniciadoEm: agora, atualizadoEm: agora, concluidoEm: null,
+    ...(eu.demo ? { demo: true } : {}), // link de demonstração: fora de tudo; aparece em "Quem usou"
   };
   try { await ref.create(doc); return jogadaDoDoc(doc); } catch (e) {
     if (e.code !== 6) throw e; // 6 = já existe (dois cliques ao mesmo tempo): usa a que foi criada
@@ -214,6 +215,7 @@ async function versaoDoAluno(eu, caso, todas, peloCiclo) {
 
 export async function alunoAbrirCaso(eu, id) {
   let [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
+  if (eu.demo && (caso.dados.recuperacao || (caso.dados.reforco && caso.dados.reforco.email !== eu.email))) throw erro('Este caso não está disponível no modo Aluno teste.');
   const lidas = !eu.professor && (caso.dados.recuperacao || caso.dados.reforco) ? await fichasLidasDe(eu.email) : [];
   const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, lidas) : caso.dados.reforco ? await abrirReforco(caso, eu, lidas) : null;
   const peloCiclo = !rec && !eu.professor && daMinhaSerie(eu, caso.serie) && await cicloLibera(eu, caso.dados.missao || caso.id);
@@ -233,7 +235,7 @@ export async function alunoAbrirCaso(eu, id) {
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
   return {
-    caso: casoParaAluno_(caso), jogada: visaoJogada_(caso, j), professor: eu.professor, teste: false,
+    caso: casoParaAluno_(caso), jogada: visaoJogada_(caso, j), professor: eu.professor, teste: !!eu.demo,
     patente: patente_(caso.serie === SERIE_TODAS ? eu.serie || '6º' : caso.serie, concluidos),
     trilha, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao || null : null, appUrl: rec && !eu.professor ? rec.appUrl || null : null,
   };

@@ -15,7 +15,7 @@
  *                        reforco: 0|1|2, reforcos:[{email, missoes}], criadoEm, fechadoEm }
  */
 import { randomUUID } from 'node:crypto';
-import { db, erro } from './base.js';
+import { db, erro, ehTurmaTeste, ehEmailTeste } from './base.js';
 import { casosDaLista } from './casos.js';
 import { agruparMissoes, degrauDoAluno } from './degraus.js';
 import { idResposta, calcularNiveis } from './questionarios.js';
@@ -70,7 +70,8 @@ async function lerCiclo(id) {
 
 export async function ciclosDaTurma(turma, soAbertos) {
   if (!turma) return [];
-  const s = await db().collection('ciclos').where('turma', '==', turma).get();
+  // Aluno Teste (turma "TESTE 7º"): os ciclos de todas as turmas da série.
+  const s = ehTurmaTeste(turma) ? await db().collection('ciclos').where('serie', '==', turma.slice(6)).get() : await db().collection('ciclos').where('turma', '==', turma).get();
   return s.docs.map((d) => cicloDoDoc(d.data())).filter((c) => !soAbertos || c.status === 'aberto');
 }
 
@@ -199,11 +200,11 @@ export async function profListarCiclos(eu) {
   exigirProfessor(eu);
   const [cs, missoes, alunos, notas] = await Promise.all([
     db().collection('ciclos').get(), missoesDoBanco(), db().collection('alunos').select('turma', 'serie').get(),
-    db().collection('respostas').where('origem', '==', 'jogos').select('questionarioId', 'percentual').get(),
+    db().collection('respostas').where('origem', '==', 'jogos').select('questionarioId', 'percentual', 'email').get(),
   ]);
   const porTurma = {}, turmas = new Map();
   alunos.docs.forEach((d) => { const a = d.data(); porTurma[a.turma] = (porTurma[a.turma] || 0) + 1; turmas.set(a.turma, a.serie); });
-  const ns = notas.docs.map((d) => d.data());
+  const ns = notas.docs.map((d) => d.data()).filter((r) => !ehEmailTeste(r.email));
   return {
     turmas: [...turmas].map(([turma, serie]) => ({ turma, serie })).sort((a, b) => a.serie.localeCompare(b.serie) || a.turma.localeCompare(b.turma)),
     ciclos: cs.docs.map((d) => cicloDoDoc(d.data())).map((c) => {

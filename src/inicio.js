@@ -209,6 +209,7 @@ Está certo?`)) return;
     desenhar(r, qs, ts, dia, grupo, reforco);
   } catch (e) {
     if (e.codigo === 'semCadastro') { cadastro(); return; }
+    if (e.codigo === 'visitante') { location.replace('./teste.html'); return; } // e-mail só do link de demonstração
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
   }
 })();

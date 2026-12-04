@@ -219,8 +219,10 @@ function desenhar(extraTopo) {
   } else if (t.aberta) html += formularioHtml();
   else if (t.entrega) html += `<div class="panel caixa"><p class="aviso-pagina">✅ Enviada. Aguarde a correção do professor.</p></div>` + entregaHtml('SEU TRABALHO');
   else html += `<div class="panel caixa"><p>${t.comTempo ? '⏳ Esta TDA abre quando o professor liberar para a sua turma na aula.' : 'Esta TDA não está recebendo entregas agora.'}${t.rascunho ? ' O seu trabalho está salvo.' : ''}</p></div>`;
-  html += '<p><a class="btn alt" href="./">← VOLTAR</a></p>';
+  html += '<p><a class="btn alt" href="./">← VOLTAR</a>'
+    + (t.alunoTeste && (t.entrega || t.correcao || t.rascunho) ? ' <button class="btn alt" type="button" id="apagar-teste">🗑 Apagar o envio (teste)</button>' : '') + '</p>';
   $('conteudo').innerHTML = html;
+  if ($('apagar-teste')) $('apagar-teste').onclick = apagarTeste;
   if ((!t.correcao && t.aberta) || modo === 'reescrita') prepararFormulario();
 }
 
@@ -440,6 +442,17 @@ function prepararFormulario() {
     tick();
     relogio = setInterval(tick, 1000);
   }
+}
+
+/** Só o Aluno Teste: a TDA volta a pendente (entrega, correção, reescrita e rascunhos). A recuperação não muda. */
+async function apagarTeste() {
+  if (!confirm('Apagar o envio deste Aluno Teste? A entrega, a correção, a reescrita e os rascunhos desta TDA somem e ela volta a ficar pendente. A recuperação não muda.')) return;
+  $('apagar-teste').disabled = true;
+  try {
+    t = await chamar('alunoApagarTdaTeste', t.id);
+    try { localStorage.removeItem(chaveLocal()); } catch (e) { /* ignora */ }
+    desenhar('<div class="panel caixa aviso-ok"><b>🗑 Envio de teste apagado.</b> A TDA voltou a ficar pendente.</div>');
+  } catch (e) { alert(e.message); $('apagar-teste').disabled = false; }
 }
 
 async function enviar() {
