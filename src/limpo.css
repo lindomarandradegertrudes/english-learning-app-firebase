@@ -131,3 +131,15 @@ form.cadastro { max-width: 520px; }
 #impressao-rel .ed-imp-quebra { break-before: page; }
 #impressao-rel .ed-imp-folha { border-collapse: collapse; }
 #impressao-rel .ed-imp-folha th, #impressao-rel .ed-imp-folha td { border: 1px solid #666; padding: 4px 8px; min-width: 28px; text-align: center; }
+
+/* Aba Turmas */
+.tm-grade { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-bottom: 8px; }
+.tm-cartao { display: grid; gap: 4px; text-align: left; background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); padding: 12px 14px; cursor: pointer; font: inherit; color: inherit; transition: border-color .15s; }
+.tm-cartao:hover, .tm-cartao.ativa { border-color: var(--primaria); }
+.tm-cartao.ativa { box-shadow: 0 0 0 2px var(--primaria-clara); }
+.tm-nome { font-weight: 700; font-size: 1.1rem; }
+.tm-num { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.tm-num small { font-size: .8rem; font-weight: 400; color: var(--suave); }
+.tm-barra { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--borda); margin-top: 4px; }
+.tm-barra span { display: block; height: 100%; }
+.form-aluno { background: var(--primaria-clara); border-radius: 8px; padding: 4px 14px; margin: 8px 0; }

@@ -23,6 +23,7 @@ import * as relJogos from './_lib/rel-jogos.js';
 import * as virada from './_lib/virada.js';
 import * as migracao from './_lib/migracao.js';
 import * as editor from './_lib/editor.js';
+import * as turmas from './_lib/turmas.js';
 
 /** Ações que o aluno da escola pode chamar antes de estar na lista (cadastro pelo link). */
 const SEM_CADASTRO = new Set(['alunoCadastroInfo', 'alunoCadastrar']);
@@ -76,6 +77,12 @@ const ACOES = {
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,
   profCadastroAberto: alunos.profCadastroAberto,
+  profTurmas: turmas.profTurmas,
+  profCriarTurma: turmas.profCriarTurma,
+  profExcluirTurma: turmas.profExcluirTurma,
+  profRenomearTurma: turmas.profRenomearTurma,
+  profSalvarAluno: turmas.profSalvarAluno,
+  profTrocarTurma: turmas.profTrocarTurma,
   alunoCadastroInfo: alunos.alunoCadastroInfo,
   alunoCadastrar: alunos.alunoCadastrar,
   profSalvarFaixas: quest.profSalvarFaixas,

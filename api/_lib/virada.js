@@ -19,7 +19,7 @@ export const SAI = 'SAI';
 export const VALIDADE_ARQUIVO_MS = 24 * 60 * 60 * 1000;
 const SERIES = ['6º', '7º', '8º', '9º'];
 /** Tudo o que vai para o arquivo. */
-export const COLECOES_ARQUIVO = ['alunos', 'questionarios', 'respostas', 'casos', 'jogadas', 'ciclos', 'grupos', 'equipes', 'historicoTda', 'entregas', 'rascunhos',
+export const COLECOES_ARQUIVO = ['alunos', 'turmas', 'questionarios', 'respostas', 'casos', 'jogadas', 'ciclos', 'grupos', 'equipes', 'historicoTda', 'entregas', 'rascunhos',
   'rascunhosIa', 'reescritas', 'recuperacoes', 'pacotesRec', 'periodos', 'aulas', 'marcacoes', 'fichas', 'fichasLidas', 'exercicios', 'habilidadesExtras', 'config'];
 /** Registros dos alunos do ano: vão para o arquivo e são apagados na virada. */
 export const COLECOES_LIMPAR = ['respostas', 'jogadas', 'ciclos', 'grupos', 'equipes', 'historicoTda', 'entregas', 'rascunhos', 'rascunhosIa',

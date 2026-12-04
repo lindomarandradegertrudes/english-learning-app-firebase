@@ -1,5 +1,5 @@
 /**
- * Painel do professor, na ordem do app antigo: Alunos, Questionários (com as TDAs), Grupos, Entregas diárias,
+ * Painel do professor, na ordem do app antigo: Turmas, Alunos, Questionários (com as TDAs), Grupos, Entregas diárias,
  * Jogos (casos), Habilidades, Relatórios e Relatórios de jogos.
  */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
@@ -13,11 +13,15 @@ import { montarRelJogos, abrirRelJogos } from './prof-rel-jogos.js';
 import { montarCiclos } from './prof-ciclos.js';
 import { montarVirada, abrirVirada } from './prof-virada.js';
 import { montarMigracao, abrirMigracao } from './prof-migracao.js';
+import { montarTurmas, abrirTurmas } from './prof-turmas.js';
 
 let casos = [];
 let alunos = [];
 let faixas = null;
 let turmaVista = '';
+let turmasTodas = [];
+let busca = '';
+let editando = null; // e-mail do aluno em edição ('' = novo)
 
 function aviso(texto, ehErro, id) {
   const el = $(id || 'aviso');
@@ -92,10 +96,13 @@ async function acao(botao, fn, idAviso) {
 }
 
 // ---------- Aba Alunos ----------
+const semAcento = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 function desenharAlunos() {
-  const turmas = [...new Set(alunos.map((a) => a.turma))].sort();
+  const turmas = [...new Set(alunos.map((a) => a.turma).concat(turmasTodas))].sort();
   if (turmaVista && !turmas.includes(turmaVista)) turmaVista = '';
-  const vistos = alunos.filter((a) => !turmaVista || a.turma === turmaVista);
+  const b = semAcento(busca.trim());
+  const vistos = alunos.filter((a) => (!turmaVista || a.turma === turmaVista) && (!b || semAcento(a.nome + ' ' + a.email).includes(b)));
   $('filtro-turma').innerHTML = `<option value="">Todas as turmas (${alunos.length})</option>` +
     turmas.map((t) => `<option value="${esc(t)}"${t === turmaVista ? ' selected' : ''}>${esc(t)} (${alunos.filter((a) => a.turma === t).length})</option>`).join('');
   $('lista-alunos').innerHTML = vistos.length ? `<div class="table-wrap"><table class="tabela-prof">
@@ -103,8 +110,9 @@ function desenharAlunos() {
     <tbody>${vistos.map((a) => `<tr><td>${esc(a.turma)}</td><td>${esc(a.nome)}</td><td class="pt">${esc(a.email)}</td>
       <td>${a.media === null ? '—' : String(a.media).replace('.', ',') + '%'}<div class="pt">${a.avaliacoes ? a.avaliacoes + (a.avaliacoes === 1 ? ' avaliação' : ' avaliações') : ''}</div></td>
       <td>${a.nivel ? `<span class="nivel n${['Iniciante', 'Básico', 'Intermediário', 'Avançado'].indexOf(a.nivel)}">${esc(a.nivel)}</span>` : ''}</td>
-      <td class="acoes"><button class="btn alt" type="button" data-excluir-aluno="${esc(a.email)}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="vazio">Nenhum aluno ainda. Cole a lista acima e clique em Importar lista.</p>';
+      <td class="acoes"><button class="btn alt" type="button" data-editar-aluno="${esc(a.email)}">Editar</button><button class="btn alt" type="button" data-excluir-aluno="${esc(a.email)}">Saída</button></td></tr>`).join('')}</tbody></table></div>`
+    : `<p class="vazio">${alunos.length ? 'Nenhum aluno encontrado.' : 'Nenhum aluno ainda. Cole a lista abaixo ou clique em "+ Adicionar aluno".'}</p>`;
+  desenharFormAluno();
   if (faixas) {
     $('faixa-b').value = faixas.faixaBasico;
     $('faixa-i').value = faixas.faixaIntermediario;
@@ -112,15 +120,21 @@ function desenharAlunos() {
   }
 }
 
-function desenharCadastro(aberto) {
-  $('situacao-cadastro').innerHTML = aberto ? '<b class="situacao aberto">Cadastro aberto</b>: alunos novos podem se cadastrar pelo link.'
-    : '<b class="erro-texto">Cadastro fechado</b>: só entra quem já está na lista.';
-  $('mudar-cadastro').hidden = false;
-  $('mudar-cadastro').textContent = aberto ? 'Fechar cadastro' : 'Abrir cadastro';
-  $('mudar-cadastro').dataset.para = aberto ? '' : '1';
+/** Formulário de adicionar (editando = '') ou editar um aluno: nome, e-mail e turma. */
+function desenharFormAluno() {
+  const f = $('form-aluno');
+  if (editando === null) { f.hidden = true; return; }
+  const a = alunos.find((x) => x.email === editando) || { nome: '', email: '', turma: turmaVista || '' };
+  f.hidden = false;
+  f.innerHTML = `<h3 class="sub">${editando ? 'Editar aluno' : '+ Adicionar aluno'}</h3>
+    <p class="linha-turma"><input class="filtro" id="fa-nome" placeholder="Nome completo" value="${esc(a.nome)}" style="flex:1;min-width:200px">
+      <input class="filtro" id="fa-email" placeholder="e-mail da escola" value="${esc(a.email)}" style="flex:1;min-width:220px">
+      <select class="filtro" id="fa-turma"><option value="">Turma…</option>${[...new Set(turmasTodas.concat(alunos.map((x) => x.turma)))].sort().map((t) => `<option${t === a.turma ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <button class="btn" type="button" id="fa-salvar">Salvar</button><button class="btn alt" type="button" id="fa-cancelar">Cancelar</button></p>
+    ${editando ? '<p class="pt">Se mudar o e-mail, todo o histórico (notas, entregas, jogadas, grupos) vai para o e-mail novo. Trocar a turma leva as notas junto.</p>' : ''}`;
 }
 
-function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; if ('cadastroAberto' in r) desenharCadastro(r.cadastroAberto); desenharAlunos(); }
+function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; if (r.turmas) turmasTodas = r.turmas; desenharAlunos(); }
 
 async function abrirAlunos() {
   if (abrirAlunos.feito) return;
@@ -133,14 +147,15 @@ async function abrirAlunos() {
   }
 }
 
-const ABAS = [['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
+const ABAS = [['turmas', 'Turmas'], ['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
   ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos']];
 
 /** "so" = filtro da aba Questionários ('tdas' quando o endereço é #tdas). */
 function mostrarAba(qual, so) {
   document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === qual));
   ABAS.forEach(([k]) => { $('aba-' + k).hidden = qual !== k; });
-  history.replaceState(null, '', qual === 'alunos' ? location.pathname : '#' + qual);
+  history.replaceState(null, '', qual === 'turmas' ? location.pathname : '#' + qual);
+  if (qual === 'turmas') abrirTurmas();
   if (qual === 'alunos') abrirAlunos();
   if (qual === 'questionarios') abrirQuestionarios(so);
   if (qual === 'diarias') abrirDiarias();
@@ -154,32 +169,28 @@ function mostrarAba(qual, so) {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./">Missões</a>');
   $('conteudo').innerHTML = `
-    <nav class="abas-prof">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}"${k === 'alunos' ? ' class="ativa"' : ''}>${t}</button>`).join('')}</nav>
+    <nav class="abas-prof">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}"${k === 'turmas' ? ' class="ativa"' : ''}>${t}</button>`).join('')}</nav>
+    <div id="aba-turmas"></div>
     <div id="aba-questionarios" hidden></div>
     <div id="aba-diarias" hidden></div>
     <div id="aba-grupos" hidden></div>
     <div id="aba-habilidades" hidden></div>
     <div id="aba-relatorios" hidden></div>
     <div id="aba-reljogos" hidden></div>
-    <div id="aba-alunos">
-    <div class="panel caixa">
-      <h2>Link para os alunos</h2>
-      <p class="pt">Envie este link às turmas. No primeiro acesso, cada aluno informa nome e turma; o e-mail da escola é registrado automaticamente. As turmas que aparecem são as que já têm alunos.</p>
-      <div class="link-box"><code id="link-alunos"></code><button class="btn alt" type="button" id="copiar-link">Copiar</button></div>
-      <p class="linha-turma"><span id="situacao-cadastro"></span><button class="btn alt" type="button" id="mudar-cadastro" hidden></button></p>
-      <div class="aviso-pagina" id="aviso-link" aria-live="polite"></div>
-    </div>
+    <div id="aba-alunos" hidden>
+    <div class="panel caixa"><div class="linha-turma"><h2 style="margin:0">Alunos</h2><span class="espaco"></span><button class="btn" type="button" id="novo-aluno">+ Adicionar aluno</button></div>
+      <p class="linha-turma"><select id="filtro-turma" class="filtro"></select><input class="filtro" type="search" id="busca-aluno" placeholder="Buscar por nome ou e-mail" style="flex:1;min-width:200px"></p>
+      <div id="form-aluno" class="form-aluno" hidden></div>
+      <div class="aviso-pagina" id="aviso-lista-alunos" aria-live="polite"></div>
+      <div id="lista-alunos"><div class="carregando">Carregando…</div></div></div>
     <div class="panel caixa">
       <h2>Importar alunos</h2>
       <p>Cole a lista com <b>nome, e-mail e turma</b>, um aluno por linha. Pode copiar as colunas da planilha do app atual. As colunas podem vir em qualquer ordem, e a turma pode ser escrita como 6ºA, 6A ou 6º A.</p>
-      <p>Quem já está na lista tem o nome e a turma atualizados. Ninguém é apagado. Quem não estiver na lista também pode se cadastrar sozinho pelo link acima (enquanto o cadastro estiver aberto).</p>
+      <p>Quem já está na lista tem o nome e a turma atualizados. Ninguém é apagado. Quem não estiver na lista também pode se cadastrar sozinho pelo link da aba Turmas (enquanto o cadastro estiver aberto).</p>
       <textarea class="json" id="lista-colada" spellcheck="false" placeholder="Ana Maria da Silva&#9;ana.silva@edu.joinville.sc.gov.br&#9;7ºA"></textarea>
       <p><button class="btn" type="button" id="importar-alunos">Importar lista</button></p>
       <div class="aviso-pagina" id="aviso-alunos" aria-live="polite"></div>
     </div>
-    <div class="panel caixa"><h2>Alunos</h2>
-      <p><select id="filtro-turma" class="filtro"></select></p>
-      <div id="lista-alunos"><div class="carregando">Carregando…</div></div></div>
     <div class="panel caixa"><h2>Níveis</h2>
       <p>O nível vem da média de todos os questionários respondidos (diagnóstico e mensais). Média mínima (%) para cada nível; abaixo do Básico é Iniciante.</p>
       <p class="linha-turma"><label>Básico <input class="filtro num" type="number" id="faixa-b" min="1" max="100"></label>
@@ -209,6 +220,7 @@ function mostrarAba(qual, so) {
       <div id="trilha"><div class="carregando">Carregando…</div></div></div>
     </div>`;
 
+  montarTurmas($('aba-turmas'), () => { abrirAlunos.feito = false; });
   montarQuestionarios($('aba-questionarios'));
   montarDiarias($('aba-diarias'));
   montarGrupos($('aba-grupos'));
@@ -221,17 +233,7 @@ function mostrarAba(qual, so) {
   const h = location.hash.slice(1);
   if (h === 'tdas') mostrarAba('questionarios', 'tdas');
   else if (h === 'casos') mostrarAba('jogos');
-  else mostrarAba(ABAS.some(([k]) => k === h) ? h : 'alunos');
-
-  $('link-alunos').textContent = location.origin + '/';
-  $('copiar-link').onclick = async () => {
-    try { await navigator.clipboard.writeText($('link-alunos').textContent); aviso('✅ Link copiado.', false, 'aviso-link'); } catch (e) { aviso('Não deu para copiar. Selecione o link e copie.', true, 'aviso-link'); }
-  };
-  $('mudar-cadastro').onclick = () => acao($('mudar-cadastro'), async () => {
-    const r = await chamar('profCadastroAberto', !!$('mudar-cadastro').dataset.para);
-    desenharCadastro(r.cadastroAberto);
-    aviso(r.cadastroAberto ? '✅ Cadastro aberto.' : 'Cadastro fechado.', false, 'aviso-link');
-  }, 'aviso-link');
+  else mostrarAba(ABAS.some(([k]) => k === h) ? h : 'turmas');
 
   $('salvar-faixas').onclick = () => acao($('salvar-faixas'), async () => {
     await chamar('profSalvarFaixas', { faixaBasico: $('faixa-b').value, faixaIntermediario: $('faixa-i').value, faixaAvancado: $('faixa-a').value });
@@ -240,6 +242,23 @@ function mostrarAba(qual, so) {
   }, 'aviso-faixas');
 
   $('filtro-turma').onchange = () => { turmaVista = $('filtro-turma').value; desenharAlunos(); };
+  $('busca-aluno').oninput = () => { busca = $('busca-aluno').value; desenharAlunos(); };
+  $('novo-aluno').onclick = () => { editando = ''; desenharFormAluno(); $('fa-nome').focus(); };
+  $('form-aluno').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'fa-cancelar') { editando = null; desenharFormAluno(); aviso('', false, 'aviso-lista-alunos'); return; }
+    if (b.id !== 'fa-salvar') return;
+    const antes = editando;
+    const novoEmail = $('fa-email').value.trim().toLowerCase();
+    if (antes && novoEmail !== antes && !confirm(`Mudar o e-mail de ${antes} para ${novoEmail}? Todo o histórico do aluno vai para o e-mail novo.`)) return;
+    acao(b, async () => {
+      receberAlunos(await chamar('profSalvarAluno', { emailOriginal: antes, email: $('fa-email').value, nome: $('fa-nome').value, turma: $('fa-turma').value }));
+      editando = null;
+      desenharFormAluno();
+      aviso(antes ? '✅ Aluno atualizado.' : '✅ Aluno adicionado.', false, 'aviso-lista-alunos');
+    }, 'aviso-lista-alunos');
+  });
 
   $('importar-alunos').onclick = () => acao($('importar-alunos'), async () => {
     const texto = $('lista-colada').value.trim();
@@ -260,11 +279,13 @@ function mostrarAba(qual, so) {
   }, 'aviso-alunos');
 
   $('lista-alunos').addEventListener('click', (e) => {
+    const ed = e.target.closest('button[data-editar-aluno]');
+    if (ed) { editando = ed.dataset.editarAluno; desenharFormAluno(); $('form-aluno').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const b = e.target.closest('button[data-excluir-aluno]');
     if (!b) return;
     const a = alunos.find((x) => x.email === b.dataset.excluirAluno);
-    if (!confirm(`Tirar ${a ? a.nome : b.dataset.excluirAluno} da lista? Ele não vai mais conseguir entrar. As jogadas continuam guardadas.`)) return;
-    acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Aluno tirado da lista.', false, 'aviso-alunos'); }, 'aviso-alunos');
+    if (!confirm(`Dar saída de ${a ? a.nome : b.dataset.excluirAluno} (transferido/desistente)?\n\nEle sai da lista, das médias e dos relatórios e não entra mais no app. As notas e entregas ficam guardadas e voltam se ele for cadastrado de novo.`)) return;
+    acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Saída registrada.', false, 'aviso-lista-alunos'); }, 'aviso-lista-alunos');
   });
 
   try { casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {

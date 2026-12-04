@@ -4,6 +4,7 @@
  *
  * Coleção (só o servidor lê e grava):
  *   alunos/{email}  { email, nome, turma, serie, criadoEm, atualizadoEm, porLink? }
+ *   turmas/{turma}  { turma, serie, criadaEm } — turmas criadas na aba Turmas (a turma também existe se tiver aluno)
  *   config/geral.cadastroFechado = true quando o professor fecha o cadastro pelo link (começa aberto)
  * A turma é "6ºA", "7ºB"...; a série ("6º") vem da turma e decide quais casos o aluno vê.
  */
@@ -76,7 +77,7 @@ async function lista() {
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
 }
 
-async function cadastroAberto() {
+export async function cadastroAberto() {
   const s = await db().collection('config').doc('geral').get();
   return !(s.exists && s.data().cadastroFechado === true);
 }
@@ -84,10 +85,11 @@ async function cadastroAberto() {
 /** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
-  const [alunos, n, aberto] = await Promise.all([lista(), calcularNiveis(), cadastroAberto()]);
+  const [alunos, n, aberto, turmas] = await Promise.all([lista(), calcularNiveis(), cadastroAberto(), listarTurmas(true)]);
   return {
     faixas: n.faixas,
     cadastroAberto: aberto,
+    turmas,
     alunos: alunos.map((a) => ({ ...a, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) })),
   };
 }
@@ -109,7 +111,9 @@ export async function profImportarAlunos(eu, texto) {
     });
     await lote.commit();
   }
+  await garantirTurmas(alunos.map((a) => a.turma));
   esquecerAlunos();
+  esquecerTurmas();
   const novos = alunos.filter((a) => !existentes.has(a.email)).length;
   return { novos, atualizados: alunos.length - novos, problemas: problemas.slice(0, 30), totalProblemas: problemas.length, ...(await profListarAlunos(eu)) };
 }
@@ -125,15 +129,30 @@ export async function profExcluirAluno(eu, email) {
 
 // ---------- Cadastro pelo link (como no app antigo) ----------
 
-/** Turmas que o aluno pode escolher: as que já têm alunos (cópia de 60 s). */
+/**
+ * Turmas que existem: as criadas na aba Turmas (coleção turmas/{turma}, mesmo vazias) e as que têm alunos.
+ * Cópia de 60 s para o cadastro pelo link; a aba Turmas lê sempre (forcar).
+ */
 let turmasCache = null;
-async function turmasExistentes() {
-  if (turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
-  const s = await db().collection('alunos').select('turma').get();
-  const turmas = [...new Set(s.docs.map((d) => formatarTurma(d.get('turma'))).filter(Boolean))].sort();
+export async function listarTurmas(forcar) {
+  if (!forcar && turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
+  const [a, t] = await Promise.all([db().collection('alunos').select('turma').get(), db().collection('turmas').select().get()]);
+  const turmas = [...new Set(a.docs.map((d) => formatarTurma(d.get('turma'))).concat(t.docs.map((d) => formatarTurma(d.id))).filter(Boolean))]
+    .sort((x, y) => x.localeCompare(y));
   turmasCache = { turmas, ate: Date.now() + 60000 };
   return turmas;
 }
+export const esquecerTurmas = () => { turmasCache = null; };
+
+/** Garante o registro turmas/{turma} (assim a turma não some quando o último aluno sai ou troca de turma). */
+export async function garantirTurmas(lista) {
+  const ts = [...new Set((lista || []).map(formatarTurma).filter(Boolean))];
+  if (!ts.length) return;
+  const lote = db().batch();
+  ts.forEach((t) => lote.set(db().collection('turmas').doc(t), { turma: t, serie: t.slice(0, 2) }, { merge: true }));
+  await lote.commit();
+}
+const turmasExistentes = () => listarTurmas();
 
 export async function profCadastroAberto(eu, aberto) {
   exigirProfessor(eu);

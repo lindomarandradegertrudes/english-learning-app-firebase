@@ -10,8 +10,8 @@ const novo = { email: 'zeca@escola.test', nome: 'ZECA da silva', professor: fals
 const falha = async (p) => { try { await p; return ''; } catch (e) { return e.message; } };
 
 test('cadastro pelo link', async (t) => {
-  const s = await db().collection('alunos').get();
-  await Promise.all(s.docs.map((d) => d.ref.delete()));
+  for (const c of ['alunos', 'turmas']) await Promise.all((await db().collection(c).get()).docs.map((d) => d.ref.delete()));
+  alunos.esquecerTurmas();
   await db().collection('config').doc('geral').set({ cadastroFechado: false }, { merge: true });
   await alunos.profImportarAlunos(prof, 'Ana Silva\tana@escola.test\t7ºA\nBia Souza\tbia@escola.test\t7ºB');
 
@@ -51,6 +51,6 @@ test('cadastro pelo link', async (t) => {
   });
 
   // limpa para os outros testes
-  await Promise.all((await db().collection('alunos').get()).docs.map((d) => d.ref.delete()));
+  for (const c of ['alunos', 'turmas']) await Promise.all((await db().collection(c).get()).docs.map((d) => d.ref.delete()));
   await db().collection('config').doc('geral').set({ cadastroFechado: false }, { merge: true });
 });
