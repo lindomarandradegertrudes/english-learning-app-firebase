@@ -183,7 +183,7 @@ function mostrarAba(qual, so) {
     return;
   }
   equipe = acesso.equipe;
-  mostrarConta(u, equipe ? '' : ' · <a href="./">Missões</a>');
+  mostrarConta(u, '');
   $('conteudo').innerHTML = `
     <nav class="abas-prof">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}"${k === 'turmas' ? ' class="ativa"' : ''}>${t}</button>`).join('')}</nav>
     <div id="aba-turmas"></div>
