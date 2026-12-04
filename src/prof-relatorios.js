@@ -2,13 +2,17 @@
  * Aba RELATÓRIOS do professor (5e-1), igual ao app atual: comparativo das turmas, tópicos com mais erros,
  * evolução por aluno e recuperações das TDAs; imprimir / PDF e baixar a planilha em Excel
  * (abas Turmas, Alunos, Tópicos, Grupos e Recuperações). Alunos com "Teste" no nome ficam de fora.
+ * As vistas 🎮 dos jogos (5e-2) ficam em prof-rel-jogos.js.
  */
 import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
 import { baixarXlsx } from './xlsx.js';
+import { VISTAS_JOGOS, htmlJogos, subtituloJogos, mudouJogos, cliqueJogos, exportarJogos, limparJogos } from './prof-rel-jogos.js';
 
 const CORES_NIVEL = { Iniciante: '#ff8787', Básico: '#ffd43b', Intermediário: '#74c0fc', Avançado: '#69db7c' };
-const VISTAS = [['turmas', 'Comparativo das turmas'], ['topicos', 'Tópicos com mais erros'], ['aluno', 'Evolução por aluno'], ['rec', '🔁 Recuperações']];
+const VISTAS = [['turmas', 'Comparativo das turmas'], ['topicos', 'Tópicos com mais erros'], ['aluno', 'Evolução por aluno'], ['rec', '🔁 Recuperações'], ...VISTAS_JOGOS];
+const ehJogos = (v) => VISTAS_JOGOS.some((x) => x[0] === v);
+const tituloVista = (v) => VISTAS.find((x) => x[0] === v)[1].replace(/^[^\p{L}]+\s/u, '');
 const rel = { dados: null, vista: 'turmas', rec: null };
 const num = (x) => String(x).replace('.', ',');
 const pctTxt = (x) => (x == null ? '—' : num(x) + '%');
@@ -186,9 +190,13 @@ async function carregarRec() {
 
 function desenhar() {
   document.querySelectorAll('[data-rel-vista]').forEach((b) => b.classList.toggle('alt', b.dataset.relVista !== rel.vista));
+  if (ehJogos(rel.vista)) {
+    $('rel-vista').innerHTML = `<h2>${esc(tituloVista(rel.vista).toUpperCase())}</h2>${htmlJogos(rel.vista, desenhar)}`;
+    return;
+  }
   if (!rel.dados) return;
   const corpo = { turmas: comparativo, topicos, aluno: evolucao, rec: recuperacoes }[rel.vista]();
-  $('rel-vista').innerHTML = `<h2>${esc(VISTAS.find((v) => v[0] === rel.vista)[1].replace(/^🔁 /, '').toUpperCase())}</h2>${corpo}`;
+  $('rel-vista').innerHTML = `<h2>${esc(tituloVista(rel.vista).toUpperCase())}</h2>${corpo}`;
 }
 
 function imprimir() {
@@ -199,9 +207,10 @@ function imprimir() {
   if (rel.vista === 'topicos' && $('rel-top-serie')) sub = $('rel-top-serie').value + ' ano';
   if (rel.vista === 'rec') sub = rel.turmaRec || 'todas as turmas';
   if (rel.vista === 'aluno' && rel.aluno) sub = rel.aluno.nome;
+  if (ehJogos(rel.vista)) sub = subtituloJogos(rel.vista);
   let caixa = $('impressao-rel');
   if (!caixa) { caixa = document.createElement('div'); caixa.id = 'impressao-rel'; document.body.appendChild(caixa); }
-  caixa.innerHTML = `<p class="rel-cab-impressao">Língua Inglesa · ${esc(VISTAS.find((v) => v[0] === rel.vista)[1])}${sub ? ' – ' + esc(sub) : ''} · gerado em ${new Date().toLocaleString('pt-BR')}</p>`;
+  caixa.innerHTML = `<p class="rel-cab-impressao">Língua Inglesa · ${esc(tituloVista(rel.vista))}${sub ? ' – ' + esc(sub) : ''} · gerado em ${new Date().toLocaleString('pt-BR')}</p>`;
   caixa.appendChild(copia);
   document.body.classList.add('imprimindo-rel');
   setTimeout(() => { window.print(); document.body.classList.remove('imprimindo-rel'); }, 50);
@@ -231,20 +240,24 @@ export function montarRelatorios(el) {
       <div class="linha-turma"><nav class="rel-vistas">${VISTAS.map(([k, t]) => `<button class="btn${k === rel.vista ? '' : ' alt'}" type="button" data-rel-vista="${k}">${t}</button>`).join('')}</nav>
         <span class="espaco"></span>
         <button class="btn alt" type="button" id="rel-imprimir">🖨 Imprimir / PDF</button>
-        <button class="btn" type="button" id="rel-exportar">📥 Baixar Excel</button></div>
+        <button class="btn" type="button" id="rel-exportar">📥 Baixar Excel</button>
+        <button class="btn" type="button" id="rel-exportar-jogos">🎮 Excel dos jogos</button></div>
       <div class="aviso-pagina" id="aviso-rel" aria-live="polite"></div>
     </div>
     <div class="panel caixa" id="rel-vista"><div class="carregando">LOADING…</div></div>`;
   $('rel-imprimir').onclick = imprimir;
   $('rel-exportar').onclick = () => exportar($('rel-exportar'));
+  $('rel-exportar-jogos').onclick = () => exportarJogos($('rel-exportar-jogos'), aviso);
   el.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-rel-vista]');
-    if (!b) return;
+    if (!b) { if (ehJogos(rel.vista)) cliqueJogos(ev, aviso); return; }
+    aviso('');
     rel.vista = b.dataset.relVista;
     if (rel.vista === 'rec' && !rel.rec) carregarRec();
     desenhar();
   });
   el.addEventListener('change', (ev) => {
+    if (ehJogos(rel.vista) && mudouJogos(ev)) return;
     const id = ev.target.id;
     if (id === 'rel-top-serie') desenhar();
     if (id === 'rel-al-turma') { rel.turmaAluno = ev.target.value; rel.emailAluno = ''; rel.aluno = null; desenhar(); }
@@ -255,6 +268,8 @@ export function montarRelatorios(el) {
 
 /** Ao abrir a aba: recarrega sempre (os números mudam com as correções). */
 export async function abrirRelatorios() {
+  limparJogos();
+  if (ehJogos(rel.vista)) desenhar();
   try {
     rel.dados = await chamar('profRelatorioGeral');
     rel.rec = null;

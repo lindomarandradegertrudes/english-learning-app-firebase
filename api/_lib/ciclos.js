@@ -44,13 +44,16 @@ export function notaDoCiclo(itens) {
   return um(itens.reduce((s, i) => s + (i.noPrazo ? Number(i.pontos) || 0 : 0), 0) / itens.length);
 }
 
-function cicloDoDoc(d) {
+export function cicloDoDoc(d) {
   return {
     id: d.id, turma: d.turma, serie: d.serie, mes: d.mes, titulo: d.titulo, missoes: d.missoes || [], prazo: d.prazo,
     status: d.status || 'aberto', extensoes: d.extensoes || [], fechadoEm: d.fechadoEm || null,
     reforco: Math.min(Math.max(Number(d.reforco) || 0, 0), 2), reforcos: d.reforcos || [],
   };
 }
+
+/** Todos os casos de um ciclo: os comuns e os de reforço de qualquer aluno. */
+export const missoesDoCiclo = (c) => [...new Set(c.missoes.concat(...c.reforcos.map((r) => r.missoes)))];
 
 /** Casos de reforço já escolhidos para o aluno (null = ainda não escolhidos). */
 export const reforcosDe = (c, email) => { const r = c.reforcos.find((x) => x.email === email); return r ? r.missoes : null; };

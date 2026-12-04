@@ -23,21 +23,43 @@ export function degrauInicial(nivel) {
 
 const ms = (t) => (!t ? 0 : t.toMillis ? t.toMillis() : new Date(t).getTime() || 0);
 
-/** jogadas: as do aluno (docs do Firestore); comDegrau: Set com os ids dos casos que têm degrau. */
-export function degrauDoAluno(nivel, jogadas, comDegrau) {
-  let d = degrauInicial(nivel), seguidas = 0;
+const mesSP = (t) => { const v = ms(t); return v ? new Date(v).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : ''; };
+
+/**
+ * Degrau ao longo do tempo (mesma regra de degrauDoAluno): { inicial, final, meses:[{ mes, degrau, jogos, media }] }.
+ * ate = 'AAAA-MM-DD' opcional: só conta jogos concluídos até esse dia (horário de Brasília).
+ */
+export function historicoDegrau(nivel, jogadas, comDegrau, ate) {
+  const inicial = degrauInicial(nivel);
+  let d = inicial, seguidas = 0;
+  const meses = new Map();
   jogadas.filter((j) => Number(j.numero) === 1 && j.status === 'concluido' && comDegrau.has(j.casoId))
     .sort((a, b) => ms(a.concluidoEm) - ms(b.concluidoEm))
     .forEach((j) => {
-      if (Number(j.pontos) >= DEGRAU_SOBE) {
+      const dia = mesSP(j.concluidoEm);
+      if (ate && dia && dia > ate) return;
+      const p = Number(j.pontos) || 0;
+      if (p >= DEGRAU_SOBE) {
         seguidas++;
         if (seguidas >= SEGUIDAS_PARA_SUBIR && d < 3) { d++; seguidas = 0; }
       } else {
         seguidas = 0;
-        if (Number(j.pontos) < DEGRAU_DESCE && d > 1) d--;
+        if (p < DEGRAU_DESCE && d > 1) d--;
       }
+      const mes = dia.slice(0, 7);
+      if (!meses.has(mes)) meses.set(mes, { mes, jogos: 0, soma: 0 });
+      const m = meses.get(mes);
+      m.degrau = d; m.jogos++; m.soma += p;
     });
-  return d;
+  return {
+    inicial, final: d,
+    meses: [...meses.values()].map((m) => ({ mes: m.mes, degrau: m.degrau, jogos: m.jogos, media: Math.round((m.soma / m.jogos) * 10) / 10 })),
+  };
+}
+
+/** jogadas: as do aluno (docs do Firestore); comDegrau: Set com os ids dos casos que têm degrau. */
+export function degrauDoAluno(nivel, jogadas, comDegrau) {
+  return historicoDegrau(nivel, jogadas, comDegrau).final;
 }
 
 /** Agrupa casos (com missao/degrau) por missão: [{ missao, serie, mes, titulo, numero, versoes:[...] }], versões em ordem de degrau. */

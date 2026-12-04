@@ -19,6 +19,7 @@ import * as relatorios from './_lib/relatorios.js';
 import * as ciclos from './_lib/ciclos.js';
 import * as reforco from './_lib/reforco.js';
 import * as dificuldades from './_lib/dificuldades.js';
+import * as relJogos from './_lib/rel-jogos.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -46,6 +47,13 @@ const ACOES = {
   profTurmasMapa: dificuldades.profTurmasMapa,
   profMapaTurma: dificuldades.profMapaTurma,
   profFichaHabilidades: dificuldades.profFichaHabilidades,
+  profRelJogosOpcoes: relJogos.profRelJogosOpcoes,
+  profRelJogosMissoes: relJogos.profRelJogosMissoes,
+  profRelTurmaCaso: relJogos.profRelTurmaCaso,
+  profRelEvolucaoJogos: relJogos.profRelEvolucaoJogos,
+  profRelCoordenacao: relJogos.profRelCoordenacao,
+  profSalvarTrimestres: relJogos.profSalvarTrimestres,
+  profDadosJogos: relJogos.profDadosJogos,
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,

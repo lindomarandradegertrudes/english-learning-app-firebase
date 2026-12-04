@@ -234,6 +234,26 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
   body.imprimindo-rel #impressao-rel { display: block; }
   #impressao-rel * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* Relatórios dos jogos (5e-2) */
+.rj-tab th, .rj-tab td { text-align: center; white-space: nowrap; }
+.rj-tab th:first-child, .rj-tab td:first-child, .rj-tab td.esq { text-align: left; }
+.rj-tab td.esq { white-space: normal; }
+.rj-pts { display: inline-block; min-width: 42px; border-radius: 6px; font-weight: 700; padding: 1px 6px; }
+.rj-pts.verde { background: #d3f9d8; color: #2b8a3e; }
+.rj-pts.amarelo { background: #fff3bf; color: #a05a00; }
+.rj-pts.vermelho { background: #ffe3e3; color: #c92a2a; }
+.rj-estrela { color: #f08c00; letter-spacing: -1px; }
+.rj-retomar td { background: #fff4e6; }
+.rj-selo { display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 99px; padding: 1px 8px; background: #ffe8cc; color: #a05a00; }
+.rj-linha-tempo { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.rj-mes { border: 2px solid var(--muted); border-radius: 8px; padding: 6px 10px; text-align: center; min-width: 84px; display: grid; gap: 2px; }
+.rj-mes b { font-size: .8rem; }
+.rj-tend.melhorou { color: #2b8a3e; font-weight: 700; }
+.rj-tend.piorou { color: #c92a2a; font-weight: 700; }
+.rj-tend.estavel, .rj-tend.poucos { opacity: .7; }
+.rj-deg { display: flex; height: 14px; border-radius: 5px; overflow: hidden; background: var(--soft); min-width: 110px; }
+.rj-deg span { display: block; height: 100%; }
+.rj-d1 { background: #ffc9c9; } .rj-d2 { background: #ffe066; } .rj-d3 { background: #8ce99a; }
 .degrau-titulo { margin: 14px 0 6px; font-size: 1.05rem; }
 /* Ciclos (aba CASOS) */
 .ci-chip { display: inline-block; border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; margin: 2px; font-size: .85rem; background: var(--panel); }

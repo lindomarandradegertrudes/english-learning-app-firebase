@@ -20,6 +20,7 @@ import { camposMissao, agruparMissoes, degrauDoAluno, versaoPara } from './degra
 import { nivelDoAluno, calcularNiveis } from './questionarios.js';
 import { ciclosDaTurma, cicloLibera, atualizarNotasDoAluno, prazoDoAluno, dentroDoPrazo, notaDoCiclo, hojeIso, reforcosDe, missoesDoAluno, atribuirReforcos } from './ciclos.js';
 import { perfilDoAluno } from './dificuldades.js';
+import { habilidadeDe } from './habilidades.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -387,13 +388,20 @@ async function versoesDaMissao(caso) {
   return vs.sort((a, b) => (Number(a.dados.degrau) || 0) - (Number(b.dados.degrau) || 0));
 }
 
+/** Nome da habilidade do 1º rótulo do cadeado (ou o foco, se não estiver no catálogo). */
+export function habilidadeDaTrava(serie, trava) {
+  const e = (trava.etiquetas || [])[0];
+  const h = e ? habilidadeDe(serie, e.foco, e.codigo) : null;
+  return h ? h.nome.replace(/^Base: /, '') : (e ? e.foco : '');
+}
+
 /** Estatística de cada cadeado de uma versão. */
-function cadeadosDa(caso, estados) {
+function cadeadosDa(caso, estados, serie) {
   const cadeados = (caso.dados.travas || []).map((t, i) => {
     const est = estados.map((e) => e.travas[i]).filter((x) => x && (x.aberta || x.erros || x.dicas));
     const abertas = est.filter((x) => x.aberta);
     return {
-      n: i + 1, titulo: t.titulo || '', tipo: t.tipo || '', etiquetas: (t.etiquetas || []).map((e) => e.codigo + ' · ' + e.foco),
+      n: i + 1, titulo: t.titulo || '', tipo: t.tipo || '', etiquetas: (t.etiquetas || []).map((e) => e.codigo + ' · ' + e.foco), habilidade: habilidadeDaTrava(serie, t),
       chegaram: est.length, abertas: abertas.length,
       acerto: media1(abertas.map((x) => (x.valor ? (x.pontos / x.valor) * 100 : 0))),
       erros: est.reduce((s, x) => s + x.erros, 0), dicas: est.reduce((s, x) => s + x.dicas, 0),
@@ -461,7 +469,7 @@ export async function profResultadosCaso(eu, id, turma) {
 
   const porVersao = versoes.map((v) => ({
     id: v.id, degrau: Number(v.dados.degrau) || 0, travas: (v.dados.travas || []).length, status: v.status,
-    jogaram: estados.get(v.id).length, cadeados: cadeadosDa(v, estados.get(v.id)),
+    jogaram: estados.get(v.id).length, cadeados: cadeadosDa(v, estados.get(v.id), caso.serie === SERIE_TODAS ? (alunos[0] || {}).serie || '' : caso.serie),
   }));
   const concl = linhas.filter((l) => l.situacao === 'concluido');
   return {

@@ -17,6 +17,7 @@ function pesoTempo(t) {
   if (!d || isNaN(d)) return 0.5;
   return 1 / (1 + Math.max(0, (Date.now() - d.getTime()) / 86400000) / 60);
 }
+const ms = (t) => { const d = dataDe(t); return d && !isNaN(d) ? d.getTime() : 0; };
 const json = (s, padrao) => { try { return s ? JSON.parse(s) : padrao; } catch (e) { return padrao; } };
 
 function fonteDoCaso(c, dados) {
@@ -27,7 +28,7 @@ function fonteDoCaso(c, dados) {
 
 /**
  * ctx: { questionarios: Map id → { tipo, questoes, tda }, respostas: [...], jogadas: [...] (com estadoJson), casos: Map id → { serie, titulo, dados } }
- * Devolve [{ hab, valor, peso, fonte, titulo }].
+ * Devolve [{ hab, valor, peso, fonte, titulo, quando }] (quando = data em ms, ou 0 se não houver).
  */
 export function observacoes(email, serie, ctx) {
   const obs = [];
@@ -37,11 +38,12 @@ export function observacoes(email, serie, ctx) {
     const detalhe = json(r.detalheJson, null);
     if (!q || !detalhe) return;
     const peso = pesoTempo(r.respondidoEm);
+    const quando = ms(r.respondidoEm);
     if (q.tipo === 'tda' && q.tda && Array.isArray(detalhe.rubrica)) {
       detalhe.rubrica.forEach((nivel, i) => {
         const crit = (q.tda.rubrica || [])[i];
         const h = crit ? habilidadeDe(serie, crit.criterio, '') : null;
-        if (h && nivel) obs.push({ hab: h.id, valor: Number(nivel) / 4, peso, fonte: 'tda', titulo: q.titulo });
+        if (h && nivel) obs.push({ hab: h.id, valor: Number(nivel) / 4, peso, fonte: 'tda', titulo: q.titulo, quando });
       });
       return;
     }
@@ -49,7 +51,7 @@ export function observacoes(email, serie, ctx) {
     detalhe.acertos.forEach((certo, i) => {
       const questao = q.questoes[i];
       const h = questao ? habilidadeDe(serie, questao.topico || '', '') : null;
-      if (h) obs.push({ hab: h.id, valor: certo ? 1 : 0, peso, fonte: 'questionario', titulo: q.titulo });
+      if (h) obs.push({ hab: h.id, valor: certo ? 1 : 0, peso, fonte: 'questionario', titulo: q.titulo, quando });
     });
   });
   ctx.jogadas.forEach((j) => {
@@ -58,6 +60,7 @@ export function observacoes(email, serie, ctx) {
     const estado = json(j.estadoJson, null);
     if (!c || !estado) return;
     const peso = pesoTempo(j.atualizadoEm || j.iniciadoEm);
+    const quando = ms(j.concluidoEm || j.atualizadoEm || j.iniciadoEm);
     const fonte = fonteDoCaso(c, c.dados);
     estado.travas.forEach((t, i) => {
       const trava = (c.dados.travas || [])[i];
@@ -67,7 +70,7 @@ export function observacoes(email, serie, ctx) {
         const h = habilidadeDe(serie, e.foco, e.codigo);
         if (!h || vistos.has(h.id)) return;
         vistos.add(h.id);
-        obs.push({ hab: h.id, valor: t.valor ? t.pontos / t.valor : 0, peso, fonte, titulo: c.titulo });
+        obs.push({ hab: h.id, valor: t.valor ? t.pontos / t.valor : 0, peso, fonte, titulo: c.titulo, quando });
       });
     });
   });
