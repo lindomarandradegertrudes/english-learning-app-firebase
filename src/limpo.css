@@ -171,3 +171,11 @@ body[data-equipe="1"] [data-trocar] { pointer-events: none; appearance: none; bo
 .pagina .lista-anexos .anexo-icone { font-size: 1.6rem; width: 56px; text-align: center; }
 .pagina label.btn input[type=file] { display: none; }
 .pagina label.btn.ocupado { opacity: .6; pointer-events: none; }
+
+/* Gerador de casos com IA (aba Jogos) */
+.ger-habs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 10px; }
+.ger-hab { display: inline-flex; align-items: center; gap: 4px; font-size: .92rem; padding: 2px 8px; border-radius: 8px; }
+.ger-hab.do-periodo { background: var(--primaria-clara); }
+textarea.json.ger-obs { min-height: 60px; }
+.ger-itens { margin: 6px 0 0; padding-left: 20px; font-size: .9rem; }
+.ger-itens li { margin: 2px 0; }

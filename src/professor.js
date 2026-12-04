@@ -16,6 +16,7 @@ import { montarMigracao, abrirMigracao } from './prof-migracao.js';
 import { montarTurmas, abrirTurmas } from './prof-turmas.js';
 import { montarConfig, abrirConfig } from './prof-config.js';
 import { montarAlunoTeste, abrirAlunoTeste } from './prof-aluno-teste.js';
+import { montarGerador } from './prof-gerador.js';
 
 let casos = [];
 let alunos = [];
@@ -220,6 +221,7 @@ function mostrarAba(qual, so) {
     </div>
     <div id="aba-jogos" hidden>
     <div id="ciclos-area"></div>
+    <div id="gerador-area"></div>
     <div class="panel caixa">
       <h2>Importar jogos (casos)</h2>
       <p>Cole o JSON de um ou mais casos (o mesmo formato do app atual). Caso com o mesmo <b>id</b> é substituído e mantém a situação.</p>
@@ -307,7 +309,10 @@ function mostrarAba(qual, so) {
     acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Saída registrada.', false, 'aviso-lista-alunos'); }, 'aviso-lista-alunos');
   });
 
-  try { casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {
+  try {
+    casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos);
+    if (!equipe) montarGerador($('gerador-area'), (lista) => { casos = lista; desenharLista(); desenharTrilha(); });
+  } catch (e) {
     $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
     $('trilha').innerHTML = '';
     $('trilha-carregar').hidden = true;

@@ -14,6 +14,7 @@ import * as grupos from './_lib/grupos.js';
 import * as rec from './_lib/recuperacoes.js';
 import { carregarExtras } from './_lib/habilidades.js';
 import * as fichas from './_lib/fichas.js';
+import * as gerador from './_lib/gerador.js';
 import * as treinosRec from './_lib/treinos-rec.js';
 import * as relatorios from './_lib/relatorios.js';
 import * as ciclos from './_lib/ciclos.js';
@@ -215,6 +216,12 @@ const ACOES = {
   profExerciciosHabilidade: fichas.profExerciciosHabilidade,
   profLiberarMaterialHabilidade: fichas.profLiberarMaterialHabilidade,
   profExcluirExercicio: fichas.profExcluirExercicio,
+  profGeradorOpcoes: gerador.profGeradorOpcoes,
+  profMontarPedido: gerador.profMontarPedido,
+  profImportarGerado: gerador.profImportarGerado,
+  profListarPacotes: gerador.profListarPacotes,
+  profLiberarPacote: gerador.profLiberarPacote,
+  profExcluirPacote: gerador.profExcluirPacote,
   alunoMarcarFichasLidas: fichas.alunoMarcarFichasLidas,
   alunoRecuperacaoProximo: treinosRec.alunoRecuperacaoProximo,
   profRelatorioGeral: relatorios.profRelatorioGeral,
