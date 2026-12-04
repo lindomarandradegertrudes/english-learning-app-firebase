@@ -10,6 +10,7 @@
 import { db, erro, ehTurmaTeste, comAlunoTeste } from './base.js';
 import { apagarTreinos } from './treinos-rec.js';
 import { SERIES } from './regras.js';
+import { apagarAnexosDaTda } from './anexos.js';
 
 export const NIVEIS = ['Iniciante', 'Básico', 'Intermediário', 'Avançado'];
 const LETRAS = ['A', 'B', 'C', 'D', 'E'];
@@ -367,6 +368,7 @@ export async function profExcluirQuestionario(eu, id) {
     await lote.commit();
   }
   await apagarTreinos(ref.id); // casos de treino da recuperação (e as jogadas)
+  await apagarAnexosDaTda(ref.id); // anexos das entregas (listas e arquivos do Storage)
   await ref.delete();
   return listaDe(eu, q);
 }

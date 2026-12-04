@@ -43,7 +43,7 @@ const LEITURA_EQUIPE = new Set([
 
 /** Link de demonstração (modo Aluno teste): só estas ações; as de questionário/TDA/reforço vão para ROTA_DEMO. */
 const DEMO_ACOES = new Set(['demoEstado', 'demoNovoReforco', 'demoRecomecar', 'alunoAbrirCaso', 'alunoVerificar', 'alunoDica', 'alunoEnviarFinal',
-  'alunoNovaJogada', 'alunoMarcarFichasLidas', 'alunoAbrirQuestionario', 'alunoResponder', 'alunoAbrirTda', 'alunoSalvarRascunhoTda', 'alunoEnviarTda',
+  'alunoNovaJogada', 'alunoMarcarFichasLidas', 'alunoAbrirQuestionario', 'alunoResponder', 'alunoAbrirTda', 'alunoSalvarRascunhoTda', 'alunoEnviarTda', 'alunoAnexoTda',
   'alunoNovoReforco', 'alunoListarCasos']);
 
 /**
@@ -58,7 +58,7 @@ export function comoAlunoTeste(eu, como, acao) {
   if (!/^aluno[A-Z]/.test(acao) || SEM_CADASTRO.has(acao)) throw erro('Ação não permitida no Aluno Teste.', 403);
   const t = alunoTeste(como);
   if (!t) throw erro('Escolha a série do Aluno Teste (6º ao 9º).');
-  return { ...t, professor: false, alunoTeste: true, cadastrado: true };
+  return { ...t, professor: false, alunoTeste: true, cadastrado: true, conta: eu.email }; // conta: pasta dos anexos no Storage
 }
 
 /** Link de demonstração: professores, equipe diretiva e e-mails extras autorizados (enquanto estiver ligado). */
@@ -154,6 +154,7 @@ const ACOES = {
   alunoListarTdas: tdas.alunoListarTdas,
   alunoAbrirTda: tdas.alunoAbrirTda,
   alunoSalvarRascunhoTda: tdas.alunoSalvarRascunhoTda,
+  alunoAnexoTda: tdas.alunoAnexoTda,
   alunoEnviarTda: tdas.alunoEnviarTda,
   profListarTdas: tdas.profListarTdas,
   profResultadosTda: tdas.profResultadosTda,

@@ -17,6 +17,7 @@ import { idReescrita } from './reescritas.js';
 import { textoPuro } from './html.js';
 import { ehGrupo, equipesDaTda } from './equipes.js';
 import { HABILIDADES, catalogoDaSerie } from './habilidades.js';
+import { contarAnexos, donoDe } from './anexos.js';
 
 export const LOTE_CORRECAO_IA = 10;
 export const MIN_PALAVRAS_IA = 5;
@@ -88,7 +89,7 @@ async function dadosDaTda(q, alvo) {
   const unidades = {};
   equipes.forEach((e) => {
     const membros = e.membros.filter((m) => alunos[m]);
-    if (membros.length) unidades['G:' + e.id] = { codigo: codigoGrupoIa(e.id), membros, grupo: true, nomes: membros.map((m) => String(alunos[m].nome || '').split(' ')[0]) };
+    if (membros.length) unidades['G:' + e.id] = { codigo: codigoGrupoIa(e.id), equipe: e.id, membros, grupo: true, nomes: membros.map((m) => String(alunos[m].nome || '').split(' ')[0]) };
   });
   const unidadeDe = (email) => Object.values(unidades).find((u) => u.membros.includes(email))
     || { codigo: codigoAlunoIa(email), membros: [email], grupo: false, nomes: [String((alunos[email] || {}).nome || '').split(' ')[0]] };
@@ -124,6 +125,7 @@ export async function profPedidoCorrecaoIa(eu, id, emails, alvo) {
     unidades.push({ ...u, email: rep });
   });
   if (unidades.length > LOTE_CORRECAO_IA) throw erro(`Cada pedido tem no máximo ${LOTE_CORRECAO_IA} alunos ou grupos.`);
+  const nAnexos = await contarAnexos(q.id, rw ? 'reescrita' : 'tda');
   const alvos = unidades.map((u) => u.email);
   unidades.forEach((u) => {
     const e = u.email;
@@ -213,6 +215,8 @@ export async function profPedidoCorrecaoIa(eu, id, emails, alvo) {
     const x = textos[e];
     L.push('');
     L.push(u.grupo ? `=== codigo: ${u.codigo} · grupo: ${u.nomes.join(', ')} ===` : `=== codigo: ${u.codigo} · primeiro nome: ${u.nomes[0]} ===`);
+    const n = nAnexos[donoDe(e, u.equipe)] || 0;
+    if (n) L.push(`(${u.grupo ? 'O grupo' : 'O aluno'} também mandou ${n} ${n === 1 ? 'anexo, que não aparece' : 'anexos, que não aparecem'} aqui: avalie só o texto.)`);
     if (rw) {
       const o = originais[e];
       const c = anteriores[e];

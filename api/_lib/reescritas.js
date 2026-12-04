@@ -18,6 +18,7 @@ import { ehGrupo, equipeDoAluno, estadoEquipe, salvarNaEquipe } from './equipes.
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
 import { nomeHabilidade } from './habilidades.js';
 import { validarFeedback } from './correcao-ia.js';
+import { listaAnexos, anexosDaEntrega, donoDe } from './anexos.js';
 
 export const SUFIXO_REESCRITA = '#r';
 export const MINUTOS_REESCRITA_PADRAO = 60;
@@ -98,8 +99,9 @@ export async function reescritaParaAluno(q, eu, nota) {
   const corrigida = !!(rw && rw.correcao);
   const ab = eu.professor ? { aberta: false, restanteMs: null, ate: '' } : aberturaReescrita(q, eu.turma, 0);
   const r = rascSnap.exists ? rascSnap.data() : null;
+  const anexos = eu.professor ? [] : await listaAnexos(q.id, 'reescrita', donoDe(eu.email, equipe && equipe.id));
   return {
-    grupo,
+    grupo, anexos,
     aberta: ab.aberta && !corrigida, restanteMs: ab.restanteMs, ate: ab.ate, corrigida,
     correcao: feedbackParaAluno(q, correcaoReescritaDe(rw)),
     entrega: reescritaPublica(rw),
@@ -214,7 +216,7 @@ export async function profReescritaTda(eu, id, email) {
   const { q } = await lerTda(id);
   const s = await db().collection('reescritas').doc(idResposta(q.id, String(email || '').toLowerCase())).get();
   if (!s.exists) throw erro('Reescrita não encontrada. Clique em ↻ para atualizar.');
-  return { ...reescritaPublica(s.data()), saidas: s.data().saidas || null };
+  return { ...reescritaPublica(s.data()), saidas: s.data().saidas || null, anexos: await anexosDaEntrega(q.id, 'reescrita', s.data()) };
 }
 
 /** Corrige a reescrita (mesma rubrica). Corrigida, ela fecha para o aluno. Vale a maior nota. */

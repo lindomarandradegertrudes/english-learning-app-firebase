@@ -2,7 +2,7 @@
  * TDAs (Tarefas de Desempenho Autêntico): o aluno escreve o trabalho (texto formatado + link do Canva), com rascunho
  * salvo no servidor; o professor corrige pela rubrica de 4 níveis e o aluno vê a correção.
  * A nota vai para "respostas" e entra na média do nível com o mesmo peso de um questionário (igual ao app atual).
- * Individual ou em grupo (modo 'grupo': ver equipes.js) e sem anexos (o aluno cola o link do trabalho).
+ * Individual ou em grupo (modo 'grupo': ver equipes.js), com link do trabalho e até 3 anexos (ver anexos.js).
  *
  * A TDA mora em questionarios/{id} com tipo "tda" e tdaJson (abrir, encerrar e excluir são os mesmos dos questionários).
  *   entregas/{tda~email}  { tdaId, email, turma, titulo, texto, formato ('html'|'texto'), link, origem ('online'|'papel'), saidas, enviadoEm, atualizadoEm }
@@ -30,6 +30,7 @@ import {
   salvarNaEquipe, mudarVez, contribuicoes, historicoDaEquipe,
 } from './equipes.js';
 import { grupoAtualDoAluno } from './grupos.js';
+import { listaAnexos, anexosDaEntrega, contarAnexos, adicionarAnexo, removerAnexo, donoDe } from './anexos.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
@@ -192,8 +193,9 @@ export async function alunoAbrirTda(eu, id) {
   const correcao = nota.exists ? feedbackParaAluno(q, correcaoDe(nota.data())) : null;
   const [reescrita, recuperacao] = nota.exists ? await Promise.all([reescritaParaAluno(q, eu, nota.data()), recuperacaoParaAluno(q, eu)]) : [null, null];
   const r = rasc.exists ? rasc.data() : null;
+  const anexos = eu.professor ? [] : await listaAnexos(q.id, 'tda', donoDe(eu.email, equipe && equipe.id));
   return {
-    modoTda: q.tda.modo, grupo,
+    modoTda: q.tda.modo, grupo, anexos,
     alunoTeste: !!eu.alunoTeste, // "🗑 Apagar o envio (teste)"
     id: q.id, titulo: q.titulo, teste: !!eu.professor, aberta: !!ab && !correcao, comTempo: q.tempo > 0,
     restanteMs: ab ? ab.restanteMs : null, ate: ab ? ab.ate : '', monitorar: q.monitorar, canva: q.tda.canva && !(await configPainel()).canvaBloqueado,
@@ -245,8 +247,10 @@ export async function alunoEnviarTda(eu, id, dados) {
   if (eu.professor) return { teste: true };
   const { q } = await podeEditar(eu, id);
   const d = lerDados(q, dados);
-  if (!d.texto && !d.link) throw erro('Escreva sua resposta ou cole o link do trabalho.');
   const equipe = await equipeParaEscrever(q, eu);
+  if (!d.texto && !d.link && !(await listaAnexos(q.id, 'tda', donoDe(eu.email, equipe && equipe.id))).length) {
+    throw erro('Escreva sua resposta, cole o link do trabalho ou anexe um arquivo.');
+  }
   if (equipe) {
     // A entrega do grupo vale para todos: uma cópia igual para cada integrante (as saídas da tela ficam com quem enviou).
     const e = await salvarNaEquipe(equipe, eu, 'tda', d, 'enviar');
@@ -375,7 +379,7 @@ export async function profResultadosTda(eu, id) {
     ehGrupo(q) ? equipesDaTda(q.id) : [],
     ehGrupo(q) ? contribuicoes(q.id) : {},
   ]);
-  const rec = await recuperacoesDaTda(q);
+  const [rec, nAnexos] = await Promise.all([recuperacoesDaTda(q), contarAnexos(q.id, 'tda')]);
   const equipeDe = {};
   equipes.forEach((e) => e.membros.forEach((m) => { equipeDe[m] = e; }));
   const rascunhos = {}, rascunhosRw = {};
@@ -403,7 +407,7 @@ export async function profResultadosTda(eu, id) {
       podeReescrever: podeReescrever(q, nota[a.email]), reescrita: rw, recuperacao: rec.porAluno[a.email] || null,
       teste: /teste/i.test(a.nome || ''),
       email: a.email, nome: a.nome, turma: a.turma,
-      entrega: e ? { titulo: e.titulo || '', link: e.link || '', origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
+      entrega: e ? { titulo: e.titulo || '', link: e.link || '', anexos: nAnexos[donoDe(e.email, e.equipe)] || 0, origem: e.origem || 'online', trecho: puro.slice(0, 240), palavras: puro ? puro.split(/\s+/).filter(Boolean).length : 0,
         saidas: e.saidas || null, enviado_em: quando(e.enviadoEm), atualizado_em: quando(e.atualizadoEm) } : null,
       correcao,
       // Correção com IA: texto suficiente para o pedido? Rascunho importado (só de quem ainda não foi corrigido)?
@@ -431,7 +435,30 @@ export async function profEntregaTda(eu, id, email) {
   const { q } = await lerTda(id);
   const s = await db().collection('entregas').doc(idResposta(q.id, String(email || '').toLowerCase())).get();
   if (!s.exists) throw erro('Entrega não encontrada. Clique em ↻ para atualizar.');
-  return entregaPublica(s.data(), true);
+  return { ...entregaPublica(s.data(), true), anexos: await anexosDaEntrega(q.id, 'tda', s.data()) };
+}
+
+/**
+ * Anexos do trabalho (alvo 'tda' ou 'reescrita'): acao 'anexar' (dados = { caminho, nome }, o arquivo já está no Storage)
+ * ou 'remover' (dados = { id }). Valem na hora, até o professor corrigir. Devolve { anexos }.
+ */
+export async function alunoAnexoTda(eu, id, alvo, acao, dados) {
+  if (eu.professor) return { teste: true, anexos: [] };
+  const rw = alvo === 'reescrita';
+  let q, equipe;
+  if (rw) {
+    ({ q } = await reescritaAbertaParaGrupo(eu, id));
+    if ((await configPainel()).canvaBloqueado) q.tda.canva = false;
+    equipe = ehGrupo(q) ? await equipeDoAluno(q.id, eu.email) : null;
+  } else {
+    ({ q } = await podeEditar(eu, id));
+    equipe = acao === 'anexar' ? await equipeParaEscrever(q, eu) : await equipeDoAluno(q.id, eu.email);
+  }
+  if (!q.tda.canva) throw erro('Esta TDA aceita só o título e o texto (sem anexos).');
+  const t = { tdaId: q.id, alvo: rw ? 'reescrita' : 'tda', email: eu.email, equipe: equipe ? equipe.id : null };
+  if (acao === 'remover') return { anexos: await removerAnexo(t, String((dados && dados.id) || '')) };
+  if (acao !== 'anexar') throw erro('Ação inválida.');
+  return { anexos: await adicionarAnexo(t, eu.conta || eu.email, eu.email, dados) };
 }
 
 async function alunoDaSerie(q, email) {

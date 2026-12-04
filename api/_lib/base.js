@@ -6,6 +6,7 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { getStorage } from 'firebase-admin/storage';
 
 /** Erro com mensagem para mostrar ao aluno/professor. */
 export class ErroApp extends Error {
@@ -20,10 +21,11 @@ function iniciar() {
     const conta = process.env.FIREBASE_SERVICE_ACCOUNT;
     if (conta) {
       const json = JSON.parse(Buffer.from(conta.trim(), 'base64').toString('utf8'));
-      initializeApp({ credential: cert(json), projectId: json.project_id });
+      initializeApp({ credential: cert(json), projectId: json.project_id, storageBucket: nomeBucket(json.project_id) });
     } else {
       // Emuladores (computador): basta o id do projeto.
-      initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-english-app' });
+      const projeto = process.env.GCLOUD_PROJECT || 'demo-english-app';
+      initializeApp({ projectId: projeto, storageBucket: nomeBucket(projeto) });
     }
   }
   const db = getFirestore();
@@ -32,6 +34,10 @@ function iniciar() {
   return iniciado;
 }
 export const db = () => iniciar().db;
+
+/** Bucket do Firebase Storage (anexos das TDAs): FIREBASE_STORAGE_BUCKET ou o padrão do projeto. */
+function nomeBucket(projeto) { return process.env.FIREBASE_STORAGE_BUCKET || `${projeto}.firebasestorage.app`; }
+export const bucket = () => { iniciar(); return getStorage().bucket(); };
 
 /** Diagnóstico sem segredos: a chave existe, é lida e é de qual projeto (o id do projeto é público). */
 export function situacaoChave() {

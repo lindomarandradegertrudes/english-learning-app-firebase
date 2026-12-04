@@ -1,5 +1,5 @@
 /**
- * TDA do aluno: proposta (situação, produto, tarefas, critérios), editor com formatação, link do Canva,
+ * TDA do aluno: proposta (situação, produto, tarefas, critérios), editor com formatação, link do Canva, até 3 anexos,
  * rascunho salvo neste Chromebook (a cada tecla) e no servidor (no máximo 1 vez por minuto), tempo por turma,
  * registro de saídas da tela, envio e, depois da correção, a rubrica com os níveis recebidos e o comentário.
  * O professor abre qualquer TDA para ver como o aluno vê (nada é gravado).
@@ -8,7 +8,9 @@
  */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
-import { iniciarMonitor, pararMonitor, saidasAtuais, zerarSaidas, liberarSaidaParaLink } from './saidas.js';
+import { iniciarMonitor, pararMonitor, saidasAtuais, zerarSaidas, liberarSaidaParaLink, liberarSaidaParaArquivo } from './saidas.js';
+import { enviarArquivo, ACEITA, MAX_ANEXOS } from './anexos.js';
+import { listaAnexosHtml } from './anexos-lista.js';
 import { htmlFeedback, textoPuroHtml } from './feedback.js';
 
 const id = new URLSearchParams(location.search).get('id') || '';
@@ -98,13 +100,14 @@ function reescritaHtml() {
   </div>`;
 }
 
-function entregaHtml(titulo, outra) {
+function entregaHtml(titulo, outra, anexos) {
   const e = outra || t.entrega;
   return `<div class="panel caixa"><h2>${titulo}</h2>
     <p class="pt">${e.origem === 'papel' ? 'Entregue no papel (digitado pelo professor)' : 'Enviado em ' + esc(data(e.atualizado_em))}</p>
     ${e.titulo ? `<h3 class="sub">${esc(e.titulo)}</h3>` : ''}
     <div class="texto-entrega">${conteudoEntrega(e) || '<i>(sem texto)</i>'}</div>
     ${e.link ? `<p>🔗 <a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.link)}</a></p>` : ''}
+    ${listaAnexosHtml(anexos || (outra ? [] : t.anexos))}
   </div>`;
 }
 
@@ -138,6 +141,9 @@ function formularioHtml() {
     <p class="linha-info pt"><span id="contagem">0 palavras</span><span id="rascunho-status"></span></p>
     ${t.canva && !rw ? `<label class="campo">Link do trabalho (Canva, Google Docs…) <input class="filtro largo" id="link" type="url" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
       <p class="linha-turma"><button class="btn alt" type="button" id="abrir-canva">🎨 Abrir o Canva</button><span class="pt" id="link-status">Use este botão para ir ao Canva e copiar o link do seu trabalho (Compartilhar › Copiar link).</span></p>` : ''}
+    ${t.canva ? `<div class="anexos-tda"><p><b>📎 Anexos</b> <span class="pt">até ${MAX_ANEXOS} arquivos (foto, PDF, Word ou PowerPoint), até 10 MB cada. Ficam guardados assim que você escolhe.</span></p>
+      <div id="anexos-lista"></div>
+      <p class="linha-turma"><label class="btn alt" id="anexar-rot">＋ Anexar arquivo<input type="file" id="anexar" accept="${ACEITA}" hidden></label><span class="pt" id="anexo-status"></span></p></div>` : ''}
     <p class="linha-turma"><button class="btn" type="button" id="enviar">${rw ? (enviada ? 'ATUALIZAR A REESCRITA' : 'ENVIAR A REESCRITA') : enviada ? 'ENVIAR DE NOVO' : 'ENVIAR'}</button><span class="pt" id="relogio"></span></p>
     <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
   </div>`;
@@ -215,7 +221,7 @@ function desenhar(extraTopo) {
     html += recTopo ? recuperacaoHtml() + correcaoHtml() + reescritaHtml() : correcaoHtml() + recuperacaoHtml() + reescritaHtml();
     if (modo === 'reescrita') html += formularioHtml() + (t.entrega ? entregaHtml('PRIMEIRA ENTREGA (A QUE FOI CORRIGIDA)') : '');
     else if (t.entrega) html += entregaHtml(w && w.correcao ? 'PRIMEIRA ENTREGA' : 'SEU TRABALHO');
-    if (w && w.correcao && w.entrega) html += entregaHtml('SUA REESCRITA', w.entrega);
+    if (w && w.correcao && w.entrega) html += entregaHtml('SUA REESCRITA', w.entrega, w.anexos);
   } else if (t.aberta) html += formularioHtml();
   else if (t.entrega) html += `<div class="panel caixa"><p class="aviso-pagina">✅ Enviada. Aguarde a correção do professor.</p></div>` + entregaHtml('SEU TRABALHO');
   else html += `<div class="panel caixa"><p>${t.comTempo ? '⏳ Esta TDA abre quando o professor liberar para a sua turma na aula.' : 'Esta TDA não está recebendo entregas agora.'}${t.rascunho ? ' O seu trabalho está salvo.' : ''}</p></div>`;
@@ -418,6 +424,7 @@ function prepararFormulario() {
     });
   }
   $('enviar').addEventListener('click', enviar);
+  if ($('anexar')) prepararAnexos();
   if (grupoAtual()) iniciarGrupo();
 
   if (t.monitorar && !t.teste) {
@@ -444,6 +451,63 @@ function prepararFormulario() {
   }
 }
 
+// ---------- Anexos (até 3, salvos assim que o aluno escolhe; valem até o professor corrigir) ----------
+const anexosAtuais = () => (modo === 'reescrita' ? t.reescrita.anexos : t.anexos) || [];
+function guardarAnexos(lista) { if (modo === 'reescrita') t.reescrita.anexos = lista; else t.anexos = lista; }
+
+function desenharAnexos() {
+  const lista = anexosAtuais();
+  $('anexos-lista').innerHTML = listaAnexosHtml(lista, true);
+  $('anexar-rot').hidden = lista.length >= MAX_ANEXOS;
+  if (lista.length >= MAX_ANEXOS) $('anexo-status').textContent = `Já há ${MAX_ANEXOS} anexos. Para trocar, remova um.`;
+}
+
+function statusAnexo(texto, ehErro) {
+  $('anexo-status').textContent = texto;
+  $('anexo-status').className = ehErro ? 'pt erro-texto' : 'pt';
+}
+
+function prepararAnexos() {
+  desenharAnexos();
+  const alvo = modo === 'reescrita' ? 'reescrita' : 'tda';
+  // Escolher o arquivo abre uma janela do sistema: não conta como saída da tela.
+  $('anexar').addEventListener('click', () => liberarSaidaParaArquivo());
+  $('anexar').addEventListener('change', async () => {
+    const f = $('anexar').files[0];
+    $('anexar').value = '';
+    if (!f) return;
+    if (t.teste) { statusAnexo('Teste do professor: o anexo funcionaria, mas nada é gravado.'); return; }
+    if (anexosAtuais().length >= MAX_ANEXOS) { statusAnexo(`Já há ${MAX_ANEXOS} anexos. Remova um para anexar outro.`, true); return; }
+    $('anexar-rot').classList.add('ocupado');
+    $('anexar').disabled = true;
+    try {
+      statusAnexo('Enviando…');
+      const arq = await enviarArquivo(f, (p) => statusAnexo(`Enviando… ${p}%`));
+      const r = await chamar('alunoAnexoTda', t.id, alvo, 'anexar', arq);
+      guardarAnexos(r.anexos);
+      statusAnexo(`✅ "${arq.nome}" anexado e guardado.`);
+      desenharAnexos();
+    } catch (e) {
+      statusAnexo(e.message, true);
+    } finally {
+      $('anexar').disabled = false;
+      $('anexar-rot').classList.remove('ocupado');
+    }
+  });
+  $('anexos-lista').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-remover-anexo]');
+    if (!b) return;
+    if (!confirm('Remover este anexo? O arquivo é apagado.')) return;
+    b.disabled = true;
+    try {
+      const r = await chamar('alunoAnexoTda', t.id, alvo, 'remover', { id: b.dataset.removerAnexo });
+      guardarAnexos(r.anexos);
+      statusAnexo('Anexo removido.');
+      desenharAnexos();
+    } catch (err) { b.disabled = false; statusAnexo(err.message, true); }
+  });
+}
+
 /** Só o Aluno Teste: a TDA volta a pendente (entrega, correção, reescrita e rascunhos). A recuperação não muda. */
 async function apagarTeste() {
   if (!confirm('Apagar o envio deste Aluno Teste? A entrega, a correção, a reescrita e os rascunhos desta TDA somem e ela volta a ficar pendente. A recuperação não muda.')) return;
@@ -457,7 +521,7 @@ async function apagarTeste() {
 
 async function enviar() {
   const d = conteudo();
-  if (!d.texto && !d.link) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto ou cole o link do trabalho antes de enviar.'; return; }
+  if (!d.texto && !d.link && !anexosAtuais().length) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto, cole o link do trabalho ou anexe um arquivo antes de enviar.'; return; }
   const rw = modo === 'reescrita';
   if (rw && !d.texto) { $('aviso').className = 'aviso-pagina erro'; $('aviso').textContent = 'Escreva o seu texto antes de enviar a reescrita.'; return; }
   const g = grupoAtual();

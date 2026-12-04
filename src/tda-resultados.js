@@ -9,6 +9,7 @@ import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
 import { htmlFeedback, textoPuroHtml } from './feedback.js';
 import { htmlCorrecaoRec } from './rec-correcao.js';
+import { listaAnexosHtml } from './anexos-lista.js';
 
 const params = new URLSearchParams(location.search);
 const id = params.get('id') || '';
@@ -61,7 +62,7 @@ function situacao(a) {
     return `<span class="situacao aberto">Corrigida · ${num(a.correcao.percentual)}%</span>${ajustada(a.correcao)}${a.correcao.feedback ? ' <span class="chip-ia" title="Com feedback detalhado">🤖</span>' : ''}${situacaoReescrita(a)}${rec}`;
   }
   if (!a.entrega) return '<span class="pt">não entregou</span>';
-  return `<b>${a.entrega.origem === 'papel' ? 'Papel' : 'Entregou'}</b> <span class="pt">${a.entrega.palavras} palavras${a.entrega.link ? ' · link' : ''}</span>`
+  return `<b>${a.entrega.origem === 'papel' ? 'Papel' : 'Entregou'}</b> <span class="pt">${a.entrega.palavras} palavras${a.entrega.link ? ' · link' : ''}${a.entrega.anexos ? ` · 📎 ${a.entrega.anexos}` : ''}</span>`
     + (a.ia.rascunho ? ' <span class="chip-ia">🤖 rascunho pronto</span>' : '');
 }
 
@@ -217,7 +218,7 @@ function primeiraVersao(a) {
   const fb = c.feedback || {};
   return `<details class="primeira-versao"><summary><b>1ª entrega e 1ª correção (${num(c.percentual)}%)</b></summary>
     ${!p ? '<p class="carregando-mini">Carregando…</p>' : `${p.titulo ? `<p><b>${esc(p.titulo)}</b></p>` : ''}
-      <div class="texto-entrega">${p.formato === 'html' ? p.texto : esc(p.texto).replace(/\n/g, '<br>')}</div>`}
+      <div class="texto-entrega">${p.formato === 'html' ? p.texto : esc(p.texto).replace(/\n/g, '<br>')}</div>${listaAnexosHtml(p.anexos)}`}
     <p class="pt">${dados.tda.rubrica.map((r, i) => `${esc(r.criterio)}: nível ${c.niveis[i] || '?'}`).join(' · ')}</p>
     ${c.comentario ? `<p class="pt">💬 ${esc(c.comentario)}</p>` : ''}
     ${(fb.melhorar || []).length ? `<p class="pt">🎯 ${fb.melhorar.map((m) => esc(m.trecho) + ' → ' + esc(m.correcao)).join(' · ')}</p>` : ''}
@@ -240,6 +241,7 @@ function painelCorrecao(a) {
           ${e.titulo ? `<p><b>${esc(e.titulo)}</b></p>` : ''}
           <div class="texto-entrega">${e.formato === 'html' ? e.texto : esc(e.texto).replace(/\n/g, '<br>')}</div>
           ${e.link ? `<p>🔗 <a href="${esc(e.link)}" target="_blank" rel="noopener">Abrir o link do trabalho ↗</a></p>` : ''}
+          ${e.anexos && e.anexos.length ? `<p class="pt"><b>📎 Anexos</b> (clique para abrir):</p>${listaAnexosHtml(e.anexos)}` : ''}
           ${e.saidas && e.saidas.vezes ? `<p class="pt">Saiu da tela ${e.saidas.vezes}× (${Math.round(e.saidas.segundos / 60) || '<1'} min).</p>` : ''}`}
         ${rw ? primeiraVersao(a) : ''}
       </div>

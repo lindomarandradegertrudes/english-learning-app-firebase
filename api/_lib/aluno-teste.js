@@ -24,6 +24,7 @@ import { bancoReforco } from './reforco.js';
 import { CADEADOS_POR_TREINO } from './treinos-rec.js';
 import { nomeHabilidade } from './habilidades.js';
 import { COM_EMAIL, emLotes } from './turmas.js';
+import { apagarAnexosDoTrabalho, apagarAnexosDosEmails } from './anexos.js';
 import { lerEmails } from './config.js';
 
 function exigirProfessor(eu) {
@@ -35,11 +36,12 @@ function exigirDemo(eu) {
 
 // ---------- A) Aluno Teste ----------
 
-/** "🗑 Apagar o envio (teste)": a TDA volta a pendente (entrega, correção, reescrita e rascunhos). A recuperação não muda. */
+/** "🗑 Apagar o envio (teste)": a TDA volta a pendente (entrega, correção, reescrita, rascunhos e anexos). A recuperação não muda. */
 export async function alunoApagarTdaTeste(eu, id) {
   if (!eu.alunoTeste) throw erro('Só o Aluno Teste pode apagar o envio.');
   const { q } = await tdas.lerTda(id);
   const k = idResposta(q.id, eu.email), kr = idResposta(idReescrita(q.id), eu.email);
+  await apagarAnexosDoTrabalho(q.id, eu.email);
   await emLotes([
     ...['entregas', 'respostas', 'rascunhos', 'rascunhosIa', 'reescritas'].map((c) => (l) => l.delete(db().collection(c).doc(k))),
     ...['rascunhos', 'rascunhosIa'].map((c) => (l) => l.delete(db().collection(c).doc(kr))),
@@ -208,6 +210,7 @@ export async function profSalvarAlunoTeste(eu, dados) {
 export async function profLimparTeste(eu) {
   exigirProfessor(eu);
   await apagarDemo('');
+  await apagarAnexosDosEmails(EMAILS_TESTE); // arquivos do Storage antes das listas
   const ops = [];
   for (const col of COM_EMAIL) {
     const s = await db().collection(col).where('email', 'in', EMAILS_TESTE).get();

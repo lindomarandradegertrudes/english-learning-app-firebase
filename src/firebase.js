@@ -4,7 +4,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, onA
 import { config, dominioDica } from './firebase-config.js';
 
 const EMULADOR = import.meta.env.VITE_EMULADOR === '1';
-export const app = initializeApp(EMULADOR ? { apiKey: 'demo-key', authDomain: 'demo-english-app.firebaseapp.com', projectId: 'demo-english-app' } : config);
+export const app = initializeApp(EMULADOR ? { apiKey: 'demo-key', authDomain: 'demo-english-app.firebaseapp.com', projectId: 'demo-english-app', storageBucket: 'demo-english-app.firebasestorage.app' } : config);
 export const auth = getAuth(app);
 if (EMULADOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

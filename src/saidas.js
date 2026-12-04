@@ -21,8 +21,10 @@ function registrarVolta(desde, contaSempre) {
   m.dados.desde = 0;
   const peloLink = m.saidaLink && !contaSempre;
   m.saidaLink = false;
+  const arquivo = m.arquivo;
+  m.arquivo = false;
   if (peloLink && duracao <= TEMPO_BUSCAR_LINK_MS) {
-    if (m.voltouDoLink) m.voltouDoLink();
+    if (m.voltouDoLink && !arquivo) m.voltouDoLink();
     gravar();
     return;
   }
@@ -87,3 +89,5 @@ export function zerarSaidas() {
 
 /** O aluno vai sair para buscar o link (Canva): a próxima saída, se voltar em até 3 min, não conta. */
 export function liberarSaidaParaLink() { m.liberarLink = Date.now(); }
+/** Janela de escolher arquivo (anexo): não conta como saída se voltar logo (sem o aviso do link). */
+export function liberarSaidaParaArquivo() { m.liberarLink = Date.now(); m.arquivo = true; }

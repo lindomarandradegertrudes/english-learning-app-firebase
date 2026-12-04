@@ -1,0 +1,19 @@
+rules_version = '2';
+// Anexos das TDAs: cada conta só CRIA arquivos na própria pasta (anexos/{e-mail}/{id}), até 10 MB,
+// de foto, PDF, Word ou PowerPoint. Ler, trocar e apagar: só o servidor (o link de download leva um token).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /anexos/{email}/{arquivo} {
+      allow create: if request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == email
+        && arquivo.matches('[A-Za-z0-9_-]{8,64}')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)|application/pdf|application/msword|application/vnd[.]openxmlformats-officedocument[.](wordprocessingml[.]document|presentationml[.]presentation)|application/vnd[.]ms-powerpoint');
+    }
+    match /{tudo=**} {
+      allow read, write: if false;
+    }
+  }
+}
