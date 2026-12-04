@@ -8,6 +8,7 @@
  *   config/geral        { faixaBasico, faixaIntermediario, faixaAvancado }
  */
 import { db, erro } from './base.js';
+import { apagarTreinos } from './treinos-rec.js';
 import { SERIES } from './regras.js';
 
 export const NIVEIS = ['Iniciante', 'Básico', 'Intermediário', 'Avançado'];
@@ -353,6 +354,7 @@ export async function profExcluirQuestionario(eu, id) {
     docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
     await lote.commit();
   }
+  await apagarTreinos(ref.id); // casos de treino da recuperação (e as jogadas)
   await ref.delete();
   return listaDe(eu, q);
 }

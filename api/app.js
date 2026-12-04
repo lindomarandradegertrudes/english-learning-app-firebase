@@ -14,6 +14,7 @@ import * as grupos from './_lib/grupos.js';
 import * as rec from './_lib/recuperacoes.js';
 import { carregarExtras } from './_lib/habilidades.js';
 import * as fichas from './_lib/fichas.js';
+import * as treinosRec from './_lib/treinos-rec.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -104,6 +105,8 @@ const ACOES = {
   profExerciciosHabilidade: fichas.profExerciciosHabilidade,
   profLiberarMaterialHabilidade: fichas.profLiberarMaterialHabilidade,
   profExcluirExercicio: fichas.profExcluirExercicio,
+  alunoMarcarFichasLidas: fichas.alunoMarcarFichasLidas,
+  alunoRecuperacaoProximo: treinosRec.alunoRecuperacaoProximo,
 };
 
 export default async function handler(req, res) {

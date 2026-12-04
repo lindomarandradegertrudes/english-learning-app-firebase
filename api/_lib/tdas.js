@@ -414,7 +414,7 @@ export async function profResultadosTda(eu, id) {
       const ab = aberturaReescrita(q, t, 0);
       return { turma: t, aberta: ab.aberta, ate: ab.ate };
     }),
-    recuperacao: { pacote: rec.pacote, habilidades: (q.tda.habilidades || []).length },
+    recuperacao: { pacote: rec.pacote, habilidades: (q.tda.habilidades || []).length, material: rec.material },
     ia: {
       lote: LOTE_CORRECAO_IA,
       habilidades: catalogoDaSerie(q.serie).map((h) => ({ id: h.id, nome: h.nome.replace(/^Base: /, ''), daTda: (q.tda.habilidades || []).includes(h.id) })),

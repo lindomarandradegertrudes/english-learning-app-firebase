@@ -9,6 +9,7 @@
  *   exercicios/{id}     { id, hab, serie, tipo ('completar'|'leitura'), frase, opcoes, certa, dica, figura, texto, pergunta, foco,
  *                         liberado, lote, criadoEm }
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import { db, erro } from './base.js';
 import { HABILIDADES, habilidadeDe, nomeHabilidade, semAcento } from './habilidades.js';
 import { FICHAS_PADRAO, ALIAS_FICHAS } from './fichas-padrao.js';
@@ -77,7 +78,7 @@ export async function cadeadosDosCasos(serie) {
     if (serie === 'base' ? c.serie !== 'todas' : c.serie !== serie && c.serie !== 'todas') return;
     let dados = {};
     try { dados = JSON.parse(c.dadosJson || '{}'); } catch (e) { return; }
-    if (dados.reforco || dados.recuperacao || dados.missao === 'tutorial' || (dados.evidencias || []).length) return;
+    if (c.status === 'rec' || dados.reforco || dados.recuperacao || dados.missao === 'tutorial' || (dados.evidencias || []).length) return;
     (dados.travas || []).forEach((t, i) => {
       const e = (t.etiquetas || [])[0];
       const h = e ? habilidadeDe(serie === 'base' ? '6º' : serie, e.foco, e.codigo) : null;
@@ -265,4 +266,21 @@ export async function profExcluirExercicio(eu, exId) {
   if (!s.exists) throw erro('Exercício não encontrado. Recarregue a página.');
   await ref.delete();
   return profExerciciosHabilidade(eu, s.data().hab);
+}
+
+// ---------- Aluno: fichas lidas ----------
+
+/** Fichas que o aluno já leu até o fim (nas próximas vezes ficam opcionais, menos na 1ª tentativa da recuperação). */
+export async function fichasLidasDe(email) {
+  const s = await db().collection('fichasLidas').doc(String(email)).get();
+  return s.exists ? s.data().ids || [] : [];
+}
+
+/** O aluno rolou a teoria até o fim. fichasLidas/{email} { ids, atualizadoEm } */
+export async function alunoMarcarFichasLidas(eu, ids) {
+  if (eu.professor) return true;
+  const validos = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((id) => serieDaHabilidade(id)))];
+  if (!validos.length) return true;
+  await db().collection('fichasLidas').doc(eu.email).set({ ids: FieldValue.arrayUnion(...validos), atualizadoEm: new Date() }, { merge: true });
+  return true;
 }

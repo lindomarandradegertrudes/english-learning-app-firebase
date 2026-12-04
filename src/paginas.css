@@ -202,3 +202,5 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .ex-prof { border-top: 1px dashed var(--muted); padding: 6px 0; }
 .ex-prof .apoio { white-space: pre-wrap; background: var(--soft); border-left: 4px solid var(--blue); padding: 6px 10px; }
 .ex-prof ul { margin: 4px 0; }
+.treinos-rec { margin: 6px 0 10px; padding-left: 20px; }
+.treinos-rec li { margin: 3px 0; }

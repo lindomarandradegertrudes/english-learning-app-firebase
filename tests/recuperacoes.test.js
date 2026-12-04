@@ -22,6 +22,17 @@ const item = (k, hab) => ({ tipo: k % 3 === 0 ? 'completar' : k % 3 === 1 ? 'lei
   pergunta: `Question ${k}?`, frase: `I ___ it ${k}.`, opcoes: [`right ${k}`, `wrong a${k}`, `wrong b${k}`, `wrong c${k}`], certa: 0, por_que: `Porque ${k}.` });
 const pacote = (n) => '```json\n' + JSON.stringify({ tipo: 'recuperacao', itens: Array.from({ length: n }, (_, k) => item(k, k % 2 ? '7-past' : '7-pasttobe')) }) + '\n```';
 
+/** Os treinos (5d-2b, testados em treinos-rec.test.js) dados como feitos: 80 pontos em cada habilidade. */
+async function treinosFeitos(a) {
+  const treinos = {};
+  for (const h of ['7-pasttobe', '7-past']) {
+    const id = `rt-${h}-${a.email.split('@')[0]}`;
+    treinos[h] = [id];
+    await db().collection('jogadas').doc(`${id}~${a.email}~1`).set({ id: `${id}~${a.email}~1`, casoId: id, email: a.email, numero: 1, status: 'concluido', pontos: 80 });
+  }
+  await db().collection('recuperacoes').doc(quest.idResposta(ID, a.email)).update({ treinos });
+}
+
 /** Responde as questões: acerta as "right", erra as outras, até "quantas". */
 async function responder(a, acertar, quantas) {
   let v = await rec.alunoRecAvaliacao(a, ID, true);
@@ -66,6 +77,8 @@ test('Recuperação da TDA', async (t) => {
     assert.deepEqual([a.recuperacao.liberada, a.recuperacao.temPacote], [false, false]);
     assert.match(await falha(rec.alunoRecAvaliacao(ana, ID, true)), /não está liberada/);
     await rec.profLiberarRecuperacao(prof, ID, [ana.email]);
+    assert.match(await falha(rec.alunoRecAvaliacao(ana, ID, true)), /Termine os treinos/);
+    for (const a of [ana, caio, teste]) await treinosFeitos(a);
     assert.match(await falha(rec.alunoRecAvaliacao(ana, ID, true)), /preparando/);
     assert.match(await falha(rec.alunoRecAvaliacao(bia, ID, true)), /não foi indicado/);
   });

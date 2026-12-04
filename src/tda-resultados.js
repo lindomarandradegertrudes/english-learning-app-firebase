@@ -296,7 +296,7 @@ function situacaoRec(x) {
   if (!x) return '<span class="pt">—</span>';
   const a = x.avaliacao;
   if (x.nota != null) return `<b>✅ ${x.nota}/10</b>${a && a.motivo === 'tempo' ? ` <span class="pt">(interrompida: ${a.respondidas}/${a.total} respondidas)</span>` : ''}`;
-  if (x.liberada) return `<b class="situacao aberto">🟢 Liberada até ${esc(x.ate)}</b> <span class="pt">${a ? `respondeu ${a.respondidas}/${a.total}` : 'ainda não começou'}</span>`;
+  if (x.liberada) return `<b class="situacao aberto">🟢 Liberada até ${esc(x.ate)}</b> <span class="pt">${a ? `respondeu ${a.respondidas}/${a.total}` : (x.treinos && x.treinos.concluidos ? 'treinos feitos · atividades não começadas' : x.treinos && x.treinos.habilidades.some((h) => h.tentativas) ? 'nos treinos' : 'ainda não começou')}</span>`;
   if (a && a.reaberta) return `↩ Reaberta <span class="pt">(libere para continuar da ${a.respondidas + 1}ª)</span>`;
   return 'Indicado <span class="pt">(não liberado)</span>';
 }
@@ -350,6 +350,17 @@ function blocoHabilidades(info) {
     </details>`;
 }
 
+/** Material dos treinos (antes das 10 atividades): ficha + pelo menos 2 itens no banco de cada habilidade da TDA. */
+function blocoTreinos(info) {
+  const m = info.material || [];
+  if (!m.length) return '';
+  const falta = m.filter((h) => !h.ok);
+  return `<h3 class="sub">🏋️ Treinos (antes das atividades)</h3>
+    <p class="pt">Cada aluno faz um treino de cada habilidade: a ficha 📖 e 4 cadeados com dicas, sem nota. 70 pontos ou mais ✅; abaixo, uma 2ª tentativa; abaixo de novo, segue com ⚠️.</p>
+    <ul class="treinos-rec">${m.map((h) => `<li><b>${esc(h.nome)}</b> · ${h.ficha ? '📖 ficha' : '⚠️ sem ficha'} · ${h.banco} cadeado(s)/exercício(s) no banco${h.banco < 2 ? ' ⚠️ (mínimo 2)' : ''}</li>`).join('')}</ul>
+    ${falta.length ? `<p class="aviso-pagina erro">⚠️ ${falta.map((h) => esc(h.nome)).join(', ')}: complete o material na aba <a href="./professor.html#habilidades">HABILIDADES</a>${falta.some((h) => h.banco < 2) ? ' (sem pelo menos 2 itens no banco, o treino trava com "Avise o professor")' : ''}.</p>` : ''}`;
+}
+
 function painelRecuperacao() {
   const info = dados.recuperacao;
   const lista = daTurma().filter((a) => a.recuperacao || (a.correcao && a.correcao.vale < 100));
@@ -363,6 +374,7 @@ function painelRecuperacao() {
       São 10 atividades de 1 ponto (sorteadas do pacote), uma resposta por questão, sem dicas; se a liberação acabar ou você encerrar, o que faltou vale zero.
       Vale a maior nota entre a TDA, a reescrita e a recuperação.</p>
     ${blocoHabilidades(info)}
+    ${blocoTreinos(info)}
     <h3 class="sub">📦 Pacote de questões</h3>
     <p>${p ? `<b>${p.questoes} questões</b> <span class="pt">· importado ${esc(data(p.criado_em))}${p.editado_em ? ' · editado ' + esc(data(p.editado_em)) : ''}</span>` : '<span class="pt">Ainda sem pacote. Sem ele, o aluno liberado vê "o professor está preparando as atividades".</span>'}</p>
     ${info.habilidades ? `<p class="linha-turma"><button class="btn${p ? ' alt' : ''}" type="button" data-rec="copiar">📋 Copiar pedido</button>
@@ -382,13 +394,14 @@ function painelRecuperacao() {
         <button class="btn alt" type="button" data-rec="tirar">Tirar indicação</button>
         <span class="pt">${rec.marcados.size} marcado(s)</span></div>
       <div class="table-wrap"><table class="tabela-prof">
-        <thead><tr><th><input type="checkbox" id="rec-todos" title="Marcar todos"${rec.marcados.size && rec.marcados.size === lista.length ? ' checked' : ''}></th><th>Aluno</th><th>Turma</th><th>Nota que vale</th><th>Recuperação</th><th>Saídas</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="rec-todos" title="Marcar todos"${rec.marcados.size && rec.marcados.size === lista.length ? ' checked' : ''}></th><th>Aluno</th><th>Turma</th><th>Nota que vale</th><th>Recuperação</th><th>Treinos</th><th>Saídas</th><th></th></tr></thead>
         <tbody>${lista.map((a) => {
           const x = a.recuperacao;
           const av = x && x.avaliacao;
           return `<tr><td><input type="checkbox" data-rec-aluno="${esc(a.email)}"${rec.marcados.has(a.email) ? ' checked' : ''}></td>
             <td><b>${esc(a.nome)}</b></td><td>${esc(a.turma)}</td>
             <td>${a.correcao ? num(a.correcao.vale) + '%' : '—'}</td><td>${situacaoRec(x)}</td>
+            <td class="pt">${x && x.treinosTexto ? esc(x.treinosTexto) : x && av && !(x.treinos && x.treinos.habilidades.some((h) => h.tentativas)) ? '—' : ''}</td>
             <td class="pt">${av && av.saidas && av.saidas.vezes ? `🚪 ${av.saidas.vezes}× · ${av.saidas.segundos}s` : ''}</td>
             <td class="acoes">${av ? `<button class="btn alt" type="button" data-rec-resp="${esc(a.email)}">👁 Ver respostas</button>` : ''}
               ${av && av.concluida && av.motivo === 'tempo' && av.respondidas < av.total ? `<button class="btn alt" type="button" data-rec-reabrir="${esc(a.email)}">↩ Reabrir</button>` : ''}

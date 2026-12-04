@@ -12,6 +12,8 @@ import {
   CUSTO_DICA, CUSTO_ERRO, MAX_ERROS, STATUS_CASO, SERIE_TODAS,
   estadoInicial_, corrigirTrava_, casoParaAluno_, visaoJogada_, patente_, avancar_, validarCaso_, somaPontos_,
 } from './regras.js';
+import { abrirTreinoRec, exigirRecLiberada } from './treinos-rec.js';
+import { fichasLidasDe } from './fichas.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -79,6 +81,8 @@ async function minhaJogada(tx, eu, jogadaId) {
   const ref = db().collection('jogadas').doc(jogadaId);
   const [s, caso] = await Promise.all([tx.get(ref), lerCaso(partes[0])]);
   if (!s.exists) throw erro('Jogada não encontrada. Recarregue a página.');
+  // Treino da recuperação: só enquanto o professor deixa liberado (na aula).
+  if (caso.dados.recuperacao && !eu.professor) await exigirRecLiberada(caso.dados.recuperacao.questionario_id, eu.email);
   return { ref, j: jogadaDoDoc(s.data()), caso };
 }
 
@@ -94,7 +98,7 @@ export async function alunoListarCasos(eu) {
   const [casos, minhas] = await Promise.all([(eu.professor ? col : col.where('status', '==', 'aberto')).get(), jogadasDoAluno(eu.email)]);
   return {
     professor: eu.professor, email: eu.email, nome: eu.nome || '', turma: eu.turma || '',
-    casos: casos.docs.map((d) => d.data()).filter((c) => daMinhaSerie(eu, c.serie)).map((c) => {
+    casos: casos.docs.map((d) => d.data()).filter((c) => c.status !== 'rec' && daMinhaSerie(eu, c.serie)).map((c) => {
       const m = minhas.filter((j) => j.casoId === c.id).sort((a, b) => a.numero - b.numero);
       const primeira = m[0];
       return {
@@ -107,14 +111,15 @@ export async function alunoListarCasos(eu) {
 
 export async function alunoAbrirCaso(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
-  if (!eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
+  const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, eu.professor ? [] : await fichasLidasDe(eu.email)) : null;
+  if (!rec && !eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id).sort((a, b) => b.numero - a.numero);
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
   return {
     caso: casoParaAluno_(caso), jogada: visaoJogada_(caso, j), professor: eu.professor, teste: false,
     patente: patente_(caso.serie === SERIE_TODAS ? '6º' : caso.serie, concluidos),
-    trilha: null, ciclo: null, estudo: null, recuperacao: null, appUrl: null,
+    trilha: null, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao : null, appUrl: rec && !eu.professor ? rec.appUrl : null,
   };
 }
 
@@ -186,6 +191,7 @@ export async function alunoEnviarFinal(eu, jogadaId, texto) {
 /** Começa de novo. Para o aluno, só depois de concluir; a partir da 2ª jogada é treino (não vale nota). */
 export async function alunoNovaJogada(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
+  if (caso.dados.recuperacao && !eu.professor) throw erro('Na recuperação, a 2ª tentativa é montada sozinha: toque em "NEXT".');
   if (!eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id);
   if (!eu.professor && minhas.some((j) => j.status === 'andamento')) throw erro('Termine a jogada atual primeiro.');
@@ -204,7 +210,7 @@ export async function profListarCasos(eu) {
     db().collection('jogadas').where('numero', '==', 1).select('casoId', 'status', 'professor').get(),
   ]);
   const js = jogadas.docs.map((d) => d.data()).filter((j) => !j.professor);
-  return casos.docs.map((d) => d.data()).map((c) => ({
+  return casos.docs.map((d) => d.data()).filter((c) => c.status !== 'rec').map((c) => ({
     id: c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
     jogaram: js.filter((j) => j.casoId === c.id).length,
     concluiram: js.filter((j) => j.casoId === c.id && j.status === 'concluido').length,

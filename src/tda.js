@@ -144,12 +144,32 @@ function formularioHtml() {
 }
 
 /** 🔁 Recuperação (2ª chance): 10 atividades, liberadas pelo professor na aula para quem ele indicou. */
+/** Treinos da recuperação: uma linha por habilidade (✅ passou, ⚠️ abaixo de 70 nas 2 tentativas, 🔄 em andamento). */
+function treinosHtml(tr) {
+  if (!tr || !tr.habilidades.length) return '';
+  return `<ul class="treinos-rec">${tr.habilidades.map((h) => {
+    const sit = h.atingiu ? `✅ ${h.melhor} pontos` : h.encerrado ? `⚠️ ${h.melhor} pontos (abaixo de ${tr.minimo}, tudo bem: o professor vai ver)`
+      : h.melhor != null ? `🔄 ${h.melhor} pontos na 1ª tentativa: falta a 2ª` : h.tentativas ? '🔄 em andamento' : '⏳ a fazer';
+    return `<li><b>${esc(h.nome)}</b> · ${sit}</li>`;
+  }).join('')}</ul>`;
+}
+
 function recuperacaoHtml() {
   const r = t.recuperacao;
   if (!r) return '';
   const a = r.avaliacao;
   const link = `./recuperacao.html?id=${encodeURIComponent(t.id)}`;
+  const tr = r.treinos;
   let corpo;
+  if (r.nota == null && !a && tr && !tr.concluidos) {
+    const comecou = tr.habilidades.some((h) => h.tentativas);
+    corpo = `<p>${r.liberada ? `🟢 Liberada agora, até <b>${esc(r.ate)}</b>.` : 'Você foi indicado para a recuperação desta TDA. O professor libera na aula.'}
+      Primeiro vem <b>um treino de cada habilidade</b>: leia a ficha 📖 e abra 4 cadeados (com dicas, sem nota).
+      Faça <b>${tr.minimo} pontos ou mais</b>; se não der, há uma 2ª tentativa. Depois vêm as <b>10 atividades</b>, que valem nota.</p>
+      ${treinosHtml(tr)}
+      ${r.liberada ? `<p><button class="btn" type="button" id="rec-treino">${comecou ? '▶ CONTINUAR OS TREINOS' : '▶ COMEÇAR OS TREINOS'}</button></p>` : ''}`;
+    return `<div class="panel caixa caixa-reescrita"><h2>🔁 RECUPERAÇÃO</h2>${corpo}</div>`;
+  }
   if (r.nota != null) {
     corpo = `<p>Nota da recuperação: <b>${r.nota} de 10</b>${a && a.motivo === 'tempo' ? ' <span class="pt">(o tempo acabou antes do fim: o que faltou valeu zero)</span>' : ''}.
       Fica valendo a maior nota${t.correcao ? `: <b>${pctTxt(t.correcao.vale)}</b>` : ''}.</p>
@@ -164,8 +184,25 @@ function recuperacaoHtml() {
     corpo = `<p>${a && a.reaberta ? `↩ O professor reabriu as suas atividades: você continua da questão ${a.respondidas + 1} quando ele liberar na aula.`
       : 'Você foi indicado para a recuperação desta TDA. O professor libera na aula.'}</p>`;
   }
-  return `<div class="panel caixa caixa-reescrita"><h2>🔁 RECUPERAÇÃO</h2>${corpo}</div>`;
+  const feitos = tr && tr.habilidades.some((h) => h.tentativas) ? `<p class="pt">Treinos:</p>${treinosHtml(tr)}` : '';
+  return `<div class="panel caixa caixa-reescrita"><h2>🔁 RECUPERAÇÃO</h2>${corpo}${feitos}</div>`;
 }
+
+/** Leva ao próximo treino (ou, se acabaram, recarrega para mostrar as 10 atividades). */
+async function proximoTreino(b) {
+  b.disabled = true;
+  b.textContent = 'LOADING…';
+  try {
+    const r = await chamar('alunoRecuperacaoProximo', t.id);
+    if (r.url) { location.href = r.url; return; }
+    location.reload();
+  } catch (e) {
+    alert(e.message);
+    b.disabled = false;
+    b.textContent = '▶ CONTINUAR OS TREINOS';
+  }
+}
+document.addEventListener('click', (e) => { if (e.target.id === 'rec-treino') proximoTreino(e.target); });
 
 function desenhar(extraTopo) {
   pararTudo();

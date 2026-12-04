@@ -21,6 +21,7 @@ import { lerTda, profResultadosTda } from './tdas.js';
 import { notaTda, atualizarNotaQueVale } from './reescritas.js';
 import { nomeHabilidade, semAcento } from './habilidades.js';
 import { extrairJson } from './correcao-ia.js';
+import { jogadasDosTreinos, resumoTreinos, textoTreinos, materialDaTda, apagarTreinos } from './treinos-rec.js';
 
 export const DURACAO_LIBERACAO_REC_MS = 60 * 60 * 1000;
 export const QUESTOES_PACOTE_REC = 15;
@@ -113,13 +114,18 @@ function situacaoRec(r, agora) {
 
 /** Para a tela do professor: { email: situação } e o pacote da TDA. */
 export async function recuperacoesDaTda(q) {
-  const [lista, p] = await Promise.all([lerRecuperacoes(q), db().collection('pacotesRec').doc(q.id).get()]);
+  const [lista, p, material] = await Promise.all([lerRecuperacoes(q), db().collection('pacotesRec').doc(q.id).get(), materialDaTda(q)]);
   const agora = Date.now();
   const porAluno = {};
-  lista.forEach((r) => { porAluno[r.email] = situacaoRec(r, agora); });
+  const habs = q.tda.habilidades || [];
+  const jogadas = await jogadasDosTreinos(lista);
+  lista.forEach((r) => {
+    const t = resumoTreinos(r, habs, jogadas);
+    porAluno[r.email] = { ...situacaoRec(r, agora), treinos: t, treinosTexto: textoTreinos(t) };
+  });
   const pac = p.exists ? p.data() : null;
   return {
-    porAluno,
+    porAluno, material,
     pacote: pac ? { questoes: pac.itens.length, criado_em: quando(pac.criadoEm), editado_em: quando(pac.editadoEm) } : null,
   };
 }
@@ -129,8 +135,10 @@ export async function recuperacaoParaAluno(q, eu) {
   if (eu.professor) return null;
   const [r] = await lerRecuperacoes(q, eu.email);
   if (!r) return null;
-  const p = await db().collection('pacotesRec').doc(q.id).get();
-  return { ...situacaoRec(r, Date.now()), temPacote: p.exists };
+  const [p, jogadas] = await Promise.all([db().collection('pacotesRec').doc(q.id).get(), jogadasDosTreinos([r])]);
+  // Quem já começou as 10 atividades (antes dos treinos existirem) não precisa dos treinos.
+  const treinos = r.avaliacao ? null : resumoTreinos(r, q.tda.habilidades || [], jogadas);
+  return { ...situacaoRec(r, Date.now()), temPacote: p.exists, treinos };
 }
 
 /** Para a lista de TDAs do aluno: { tdaId: { liberada, ate, concluida, nota } }. */
@@ -268,6 +276,7 @@ export async function profZerarRecuperacao(eu, id, email) {
   const a = await db().collection('alunos').doc(email).get();
   if (!a.exists || !/teste/i.test(a.data().nome || '')) throw erro('Só alunos com "Teste" no nome podem ter a recuperação zerada.');
   await ref(q.id, email).delete();
+  await apagarTreinos(q.id, email);
   await atualizarNotaQueVale(q, email);
   return profResultadosTda(eu, id);
 }
@@ -485,6 +494,7 @@ export async function alunoRecAvaliacao(eu, id, comecar) {
   const [r0] = await lerRecuperacoes(q, eu.email);
   exigirAberta(r0);
   if (r0.avaliacao) return visaoAvaliacao(q, r0);
+  if (!resumoTreinos(r0, q.tda.habilidades || [], await jogadasDosTreinos([r0])).concluidos) throw erro('Termine os treinos primeiro.');
   const p = await db().collection('pacotesRec').doc(q.id).get();
   if (!p.exists) throw erro('O professor ainda está preparando as atividades. Aguarde.');
   if (!comecar) return { titulo: q.titulo, regras: true, total: ATIVIDADES_REC, ate: horaMin(r0.liberadoAte), restanteMs: r0.liberadoAte - Date.now() };
