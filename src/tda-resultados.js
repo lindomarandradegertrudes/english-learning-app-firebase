@@ -8,6 +8,7 @@
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
 import { htmlFeedback, textoPuroHtml } from './feedback.js';
+import { htmlCorrecaoRec } from './rec-correcao.js';
 
 const params = new URLSearchParams(location.search);
 const id = params.get('id') || '';
@@ -20,6 +21,8 @@ let aberturas = 0;
 // alvo: 'tda' (1ª entrega) ou 'reescrita'.
 const ia = { aberto: false, alvo: 'tda', marcados: new Set(), lotes: [], textos: [], copiados: new Set(), resposta: '', avisos: null };
 let minutosRw = 60;
+// Recuperação (2ª chance): alunos marcados, pedido já buscado, resposta colada, pacote em edição e respostas abertas.
+const rec = { marcados: new Set(), pedido: '', resposta: '', pacote: null, editando: false, resp: null };
 
 const num = (v) => String(v).replace('.', ',');
 const data = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
@@ -52,7 +55,11 @@ function situacaoReescrita(a) {
 }
 
 function situacao(a) {
-  if (a.correcao) return `<span class="situacao aberto">Corrigida · ${num(a.correcao.percentual)}%</span>${ajustada(a.correcao)}${a.correcao.feedback ? ' <span class="chip-ia" title="Com feedback detalhado">🤖</span>' : ''}${situacaoReescrita(a)}`;
+  if (a.correcao) {
+    const r = a.recuperacao;
+    const rec = r && r.nota != null ? `<div>🔁 Recuperação <b>${r.nota}/10</b> · vale <b>${num(a.correcao.vale)}%</b></div>` : '';
+    return `<span class="situacao aberto">Corrigida · ${num(a.correcao.percentual)}%</span>${ajustada(a.correcao)}${a.correcao.feedback ? ' <span class="chip-ia" title="Com feedback detalhado">🤖</span>' : ''}${situacaoReescrita(a)}${rec}`;
+  }
   if (!a.entrega) return '<span class="pt">não entregou</span>';
   return `<b>${a.entrega.origem === 'papel' ? 'Papel' : 'Entregou'}</b> <span class="pt">${a.entrega.palavras} palavras${a.entrega.link ? ' · link' : ''}</span>`
     + (a.ia.rascunho ? ' <span class="chip-ia">🤖 rascunho pronto</span>' : '');
@@ -120,8 +127,8 @@ async function buscarPedidos() {
   }
 }
 
-function copiar(texto) {
-  const campo = $('ia-pedido');
+function copiar(texto, campoId) {
+  const campo = $(campoId || 'ia-pedido');
   campo.hidden = false;
   campo.value = texto;
   campo.focus();
@@ -281,6 +288,105 @@ function painelReescrita() {
   </div>`;
 }
 
+// ---------- 🔁 Recuperação (2ª chance): indicar, liberar por aluno, pacote de questões ----------
+
+const TIPOS_REC = { leitura: 'Leitura', completar: 'Completar', erro: 'Achar o erro' };
+
+function situacaoRec(x) {
+  if (!x) return '<span class="pt">—</span>';
+  const a = x.avaliacao;
+  if (x.nota != null) return `<b>✅ ${x.nota}/10</b>${a && a.motivo === 'tempo' ? ` <span class="pt">(interrompida: ${a.respondidas}/${a.total} respondidas)</span>` : ''}`;
+  if (x.liberada) return `<b class="situacao aberto">🟢 Liberada até ${esc(x.ate)}</b> <span class="pt">${a ? `respondeu ${a.respondidas}/${a.total}` : 'ainda não começou'}</span>`;
+  if (a && a.reaberta) return `↩ Reaberta <span class="pt">(libere para continuar da ${a.respondidas + 1}ª)</span>`;
+  return 'Indicado <span class="pt">(não liberado)</span>';
+}
+
+/** Guarda o que está no editor do pacote antes de redesenhar. */
+function lerEditorPacote() {
+  if (!rec.editando || !rec.pacote || !document.querySelector('.pacote-q')) return;
+  rec.pacote.itens = [...document.querySelectorAll('.pacote-q')].map((el) => {
+    const v = (c) => el.querySelector(`[data-c="${c}"]`).value;
+    const certa = el.querySelector('input[type=radio]:checked');
+    return { tipo: v('tipo'), hab: v('hab'), contexto: v('contexto'), enunciado: v('enunciado'),
+      opcoes: [0, 1, 2, 3].map((k) => el.querySelector(`[data-op="${k}"]`).value), certa: certa ? Number(certa.value) : -1, porque: v('porque') };
+  });
+}
+
+function editorPacote() {
+  const p = rec.pacote;
+  const habs = p.habilidades;
+  return `<div id="rec-editor">
+    <h3 class="sub">✏️ Pacote de questões (${p.itens.length})</h3>
+    <p class="pt">Cada aluno recebe ${10} sorteadas (equilibrando as habilidades), com as opções embaralhadas. Mínimo de 10 questões.
+      ${p.comecaram ? `<b>${p.comecaram} aluno(s) já começaram</b> e continuam com as questões que receberam; a edição vale para quem ainda não começou.` : ''}
+      Em "Completar", a frase precisa de uma lacuna <b>___</b>.</p>
+    ${p.itens.map((x, i) => `<div class="pacote-q">
+      <p class="linha-turma"><b>Questão ${i + 1}</b>
+        <select class="filtro" data-c="tipo">${Object.keys(TIPOS_REC).map((t) => `<option value="${t}"${t === x.tipo ? ' selected' : ''}>${TIPOS_REC[t]}</option>`).join('')}</select>
+        <select class="filtro" data-c="hab">${habs.map((h) => `<option value="${esc(h.id)}"${h.id === x.hab ? ' selected' : ''}>${esc(h.nome)}</option>`).join('')}</select>
+        <button class="btn alt" type="button" data-rec-remover="${i}">🗑 Tirar</button></p>
+      <label class="campo">Texto / situação <textarea class="json" data-c="contexto" rows="2">${esc(x.contexto)}</textarea></label>
+      <label class="campo">${x.tipo === 'completar' ? 'Frase com ___' : 'Pergunta'} <input type="text" class="filtro largo" data-c="enunciado" value="${esc(x.enunciado)}"></label>
+      ${x.opcoes.map((o, k) => `<div class="linha-op"><label title="Marque a certa"><input type="radio" name="certa-${i}" value="${k}"${k === x.certa ? ' checked' : ''}> ${'ABCD'[k]})</label>
+        <input type="text" class="filtro largo" data-op="${k}" value="${esc(o)}"></div>`).join('')}
+      <label class="campo">Por quê (o aluno vê depois de terminar) <input type="text" class="filtro largo" data-c="porque" value="${esc(x.porque)}"></label>
+    </div>`).join('')}
+    <p class="linha-turma"><button class="btn alt" type="button" data-rec="nova">+ Acrescentar questão</button>
+      <button class="btn" type="button" data-rec="salvar-pacote">💾 SALVAR PACOTE</button>
+      <button class="btn alt" type="button" data-rec="fechar-pacote">Fechar sem salvar</button></p>
+  </div>`;
+}
+
+function painelRecuperacao() {
+  const info = dados.recuperacao;
+  const lista = daTurma().filter((a) => a.recuperacao || (a.correcao && a.correcao.vale < 100));
+  const marcaveis = lista.map((a) => a.email);
+  [...rec.marcados].forEach((e) => { if (!marcaveis.includes(e)) rec.marcados.delete(e); });
+  const p = info.pacote;
+  const r = rec.resp;
+  return `<div class="panel caixa" id="painel-rec">
+    <h2>🔁 RECUPERAÇÃO (2ª CHANCE)</h2>
+    <p class="pt">Para quem ficou abaixo de 10 (contando a reescrita). Você indica quem faz e libera na aula, por aluno, por 1 hora.
+      São 10 atividades de 1 ponto (sorteadas do pacote), uma resposta por questão, sem dicas; se a liberação acabar ou você encerrar, o que faltou vale zero.
+      Vale a maior nota entre a TDA, a reescrita e a recuperação.</p>
+    ${!info.habilidades ? '<p class="aviso-pagina erro">Esta TDA não tem habilidades marcadas: importe a TDA de novo com "habilidades" no JSON para poder montar a recuperação.</p>' : ''}
+    <h3 class="sub">📦 Pacote de questões</h3>
+    <p>${p ? `<b>${p.questoes} questões</b> <span class="pt">· importado ${esc(data(p.criado_em))}${p.editado_em ? ' · editado ' + esc(data(p.editado_em)) : ''}</span>` : '<span class="pt">Ainda sem pacote. Sem ele, o aluno liberado vê "o professor está preparando as atividades".</span>'}</p>
+    ${info.habilidades ? `<p class="linha-turma"><button class="btn${p ? ' alt' : ''}" type="button" data-rec="copiar">📋 Copiar pedido</button>
+      ${p ? `<button class="btn" type="button" data-rec="ver-pacote">✏️ Ver e editar o pacote</button><button class="btn alt" type="button" data-rec="apagar-pacote">🗑 Apagar pacote</button>` : ''}</p>
+      <textarea id="rec-pedido" class="json" hidden readonly></textarea>
+      <details${p ? '' : ' open'}><summary>${p ? 'Importar outro pacote (substitui o atual)' : 'Colar a resposta do claude.ai'}</summary>
+        <p class="pt">1) Clique em 📋 Copiar pedido e cole no claude.ai. 2) Copie a resposta inteira e cole aqui. 3) Importar.</p>
+        <textarea id="rec-resposta" class="json" rows="5" placeholder="Cole aqui a resposta do claude.ai">${esc(rec.resposta)}</textarea>
+        <p><button class="btn" type="button" data-rec="importar">Importar</button></p>
+      </details>` : ''}
+    ${rec.editando && rec.pacote ? editorPacote() : ''}
+    <h3 class="sub">Alunos</h3>
+    ${lista.length ? `<div class="rec-acoes">
+        <button class="btn alt" type="button" data-rec="indicar">Indicar</button>
+        <button class="btn" type="button" data-rec="liberar">▶ Liberar agora (1 h)</button>
+        <button class="btn alt" type="button" data-rec="encerrar">⏹ Encerrar</button>
+        <button class="btn alt" type="button" data-rec="tirar">Tirar indicação</button>
+        <span class="pt">${rec.marcados.size} marcado(s)</span></div>
+      <div class="table-wrap"><table class="tabela-prof">
+        <thead><tr><th><input type="checkbox" id="rec-todos" title="Marcar todos"${rec.marcados.size && rec.marcados.size === lista.length ? ' checked' : ''}></th><th>Aluno</th><th>Turma</th><th>Nota que vale</th><th>Recuperação</th><th>Saídas</th><th></th></tr></thead>
+        <tbody>${lista.map((a) => {
+          const x = a.recuperacao;
+          const av = x && x.avaliacao;
+          return `<tr><td><input type="checkbox" data-rec-aluno="${esc(a.email)}"${rec.marcados.has(a.email) ? ' checked' : ''}></td>
+            <td><b>${esc(a.nome)}</b></td><td>${esc(a.turma)}</td>
+            <td>${a.correcao ? num(a.correcao.vale) + '%' : '—'}</td><td>${situacaoRec(x)}</td>
+            <td class="pt">${av && av.saidas && av.saidas.vezes ? `🚪 ${av.saidas.vezes}× · ${av.saidas.segundos}s` : ''}</td>
+            <td class="acoes">${av ? `<button class="btn alt" type="button" data-rec-resp="${esc(a.email)}">👁 Ver respostas</button>` : ''}
+              ${av && av.concluida && av.motivo === 'tempo' && av.respondidas < av.total ? `<button class="btn alt" type="button" data-rec-reabrir="${esc(a.email)}">↩ Reabrir</button>` : ''}
+              ${x && a.teste ? `<button class="btn alt" type="button" data-rec-zerar="${esc(a.email)}" title="Só para alunos de teste">🔄 Zerar</button>` : ''}</td></tr>`;
+        }).join('')}</tbody></table></div>`
+      : '<p class="vazio">Ninguém abaixo de 10 nesta turma (ou ainda sem correção).</p>'}
+    ${r ? `<div id="rec-respostas"><h3 class="sub">👁 Respostas de ${esc(r.nome)} · ${r.acertos} acertos em ${r.respondidas}/${r.total} respondidas${r.concluida ? '' : ' (em andamento)'}</h3>
+      <p><button class="btn alt" type="button" data-rec="fechar-resp">Fechar</button></p>${htmlCorrecaoRec(r.questoes)}</div>` : ''}
+  </div>`;
+}
+
 /** 📜 Registro do grupo: quanto cada um escreveu e a linha do tempo (só o professor vê). */
 function painelRegistro(a) {
   const h = aberto.hist;
@@ -313,8 +419,9 @@ function painelPapel(a) {
 
 /** jaLido: quem chamou já leu o painel e mudou o estado (não reler a tela antiga por cima). */
 function desenhar(rolar, jaLido) {
-  if (!jaLido) lerPainel();
+  if (!jaLido) { lerPainel(); lerEditorPacote(); }
   if ($('ia-resposta')) ia.resposta = $('ia-resposta').value;
+  if ($('rec-resposta')) rec.resposta = $('rec-resposta').value;
   const tda = dados.tda;
   if (turma && !dados.turmas.includes(turma)) turma = '';
   const alunos = daTurma();
@@ -343,6 +450,7 @@ function desenhar(rolar, jaLido) {
       <div class="aviso-pagina" id="aviso" aria-live="polite"></div>
     </div>
     ${painelReescrita()}
+    ${painelRecuperacao()}
     ${painelIa()}
     <div class="panel caixa"><h2>ENTREGAS</h2>
       ${alunos.length ? `<div class="table-wrap"><table class="tabela-prof">
@@ -364,7 +472,12 @@ function desenhar(rolar, jaLido) {
   }
 }
 
-async function carregar() { dados = await chamar('profResultadosTda', id); desenhar(); }
+async function carregar() {
+  dados = await chamar('profResultadosTda', id);
+  desenhar();
+  // O pedido da recuperação já fica pronto: o Chrome só copia no próprio clique.
+  if (dados.recuperacao.habilidades && !rec.pedido) chamar('profPedidoRecuperacao', id).then((t) => { rec.pedido = t; }, () => {});
+}
 
 /** Abre a correção: com o rascunho da IA (de quem ainda não foi corrigido) ou com o feedback já publicado. */
 async function abrirCorrecao(email, alvo) {
@@ -417,6 +530,13 @@ function proximo(depoisDe, rw) {
       return;
     }
     if (el.id === 'rw-minutos') { minutosRw = Number(el.value) || 60; return; }
+    if (el.id === 'rec-todos') {
+      document.querySelectorAll('[data-rec-aluno]').forEach((c) => { if (el.checked) rec.marcados.add(c.dataset.recAluno); else rec.marcados.delete(c.dataset.recAluno); });
+      desenhar();
+      return;
+    }
+    if (el.dataset.recAluno) { if (el.checked) rec.marcados.add(el.dataset.recAluno); else rec.marcados.delete(el.dataset.recAluno); desenhar(); return; }
+    if (el.dataset.c === 'tipo') { desenhar(); return; }
     if (el.id === 'ia-todos') {
       document.querySelectorAll('[data-ia-aluno]:not(:disabled)').forEach((c) => { if (el.checked) ia.marcados.add(c.dataset.iaAluno); else ia.marcados.delete(c.dataset.iaAluno); });
       desenhar();
@@ -449,6 +569,78 @@ function proximo(depoisDe, rw) {
       return;
     }
     if (b.dataset.reescrita) { ultimoAviso = { texto: '', ehErro: false }; abrirCorrecao(b.dataset.reescrita, 'reescrita'); return; }
+
+    // ----- 🔁 Recuperação -----
+    if (b.dataset.rec || b.dataset.recResp || b.dataset.recReabrir || b.dataset.recZerar || b.dataset.recRemover !== undefined) {
+      const acao = b.dataset.rec;
+      const marcados = [...rec.marcados];
+      const nomes = (l) => l.map((e) => (alunoDe(e) || { nome: e }).nome).join(', ');
+      if (['indicar', 'liberar', 'encerrar', 'tirar'].includes(acao)) {
+        if (!marcados.length) { aviso('Marque pelo menos um aluno na lista da recuperação.', true); return; }
+        const fn = { indicar: 'profIndicarRecuperacao', liberar: 'profLiberarRecuperacao', encerrar: 'profEncerrarRecuperacao', tirar: 'profTirarRecuperacao' }[acao];
+        if (acao === 'encerrar' && !confirm(`Encerrar a recuperação de ${nomes(marcados)}? Quem estiver no meio fecha agora: as questões que faltarem valem zero.`)) return;
+        const ok = { indicar: '✅ Indicado(s) para a recuperação.', liberar: '▶ Recuperação liberada por 1 hora.', encerrar: '⏹ Recuperação encerrada.', tirar: 'Indicação retirada.' }[acao];
+        rodar(async () => { dados = await chamar(fn, id, marcados); if (acao !== 'indicar') rec.marcados.clear(); desenhar(); }, ok);
+        return;
+      }
+      if (acao === 'copiar') {
+        if (rec.pedido) { aviso(copiar(rec.pedido, 'rec-pedido') ? '📋 Pedido copiado. Cole no claude.ai.' : 'Selecione o texto abaixo e copie (Ctrl+C).'); return; }
+        rodar(async () => {
+          rec.pedido = await chamar('profPedidoRecuperacao', id);
+          $('rec-pedido').hidden = false;
+          $('rec-pedido').value = rec.pedido;
+        }, 'Pedido pronto: clique de novo em 📋 Copiar pedido.');
+        return;
+      }
+      if (acao === 'importar') {
+        const t = $('rec-resposta').value;
+        if (!t.trim()) { aviso('Cole a resposta do claude.ai antes de importar.', true); return; }
+        rodar(async () => { dados = await chamar('profImportarPacoteRec', id, t); rec.resposta = ''; rec.editando = false; rec.pacote = null; desenhar(); }, `📦 Pacote importado.`);
+        return;
+      }
+      if (acao === 'ver-pacote') { rodar(async () => { rec.pacote = await chamar('profVerPacoteRec', id); rec.editando = true; desenhar(); document.getElementById('rec-editor').scrollIntoView({ behavior: 'smooth' }); }); return; }
+      if (acao === 'fechar-pacote') { rec.editando = false; rec.pacote = null; desenhar(); return; }
+      if (acao === 'nova') {
+        lerEditorPacote();
+        const h = rec.pacote.habilidades[0];
+        rec.pacote.itens.push({ tipo: 'leitura', hab: h ? h.id : '', contexto: '', enunciado: '', opcoes: ['', '', '', ''], certa: 0, porque: '' });
+        desenhar(false, true);
+        return;
+      }
+      if (b.dataset.recRemover !== undefined) { lerEditorPacote(); rec.pacote.itens.splice(Number(b.dataset.recRemover), 1); desenhar(false, true); return; }
+      if (acao === 'salvar-pacote') {
+        lerEditorPacote();
+        rodar(async () => {
+          rec.pacote = await chamar('profSalvarPacoteRec', id, rec.pacote.itens);
+          rec.editando = false;
+          rec.pacote = null;
+          dados = await chamar('profResultadosTda', id);
+          desenhar();
+        }, '💾 Pacote salvo. Vale para quem ainda não começou.');
+        return;
+      }
+      if (acao === 'apagar-pacote') {
+        if (!confirm('Apagar o pacote de questões? Quem já começou continua com as suas questões; os outros só começam depois de um novo pacote.')) return;
+        rodar(async () => { dados = await chamar('profApagarPacoteRec', id); rec.editando = false; rec.pacote = null; desenhar(); }, 'Pacote apagado.');
+        return;
+      }
+      if (acao === 'fechar-resp') { rec.resp = null; desenhar(); return; }
+      if (b.dataset.recResp) {
+        rodar(async () => { rec.resp = await chamar('profRespostasRecuperacao', id, b.dataset.recResp); desenhar(); document.getElementById('rec-respostas').scrollIntoView({ behavior: 'smooth' }); });
+        return;
+      }
+      if (b.dataset.recReabrir) {
+        if (!confirm(`Reabrir as atividades de ${nomes([b.dataset.recReabrir])}? As respostas dadas continuam valendo; ele faz só as que faltaram quando você liberar de novo. Até lá, vale a nota anterior.`)) return;
+        rodar(async () => { dados = await chamar('profReabrirAvaliacaoRec', id, b.dataset.recReabrir); desenhar(); }, '↩ Atividades reabertas: libere para o aluno continuar.');
+        return;
+      }
+      if (b.dataset.recZerar) {
+        if (!confirm(`Zerar a recuperação de ${nomes([b.dataset.recZerar])}? Apaga tudo o que ele fez nela e a nota volta à anterior.`)) return;
+        rodar(async () => { dados = await chamar('profZerarRecuperacao', id, b.dataset.recZerar); rec.resp = null; desenhar(); }, '🔄 Recuperação zerada.');
+        return;
+      }
+      return;
+    }
 
     // ----- Reescrita por turma -----
     if (b.dataset.rwAbrir || b.dataset.rwEncerrar) {

@@ -11,6 +11,7 @@ import * as ia from './_lib/correcao-ia.js';
 import * as rw from './_lib/reescritas.js';
 import * as diarias from './_lib/diarias.js';
 import * as grupos from './_lib/grupos.js';
+import * as rec from './_lib/recuperacoes.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -78,6 +79,20 @@ const ACOES = {
   profGruposResumo: grupos.profGruposResumo,
   profGruposTurma: grupos.profGruposTurma,
   profSalvarGrupos: grupos.profSalvarGrupos,
+  alunoRecAvaliacao: rec.alunoRecAvaliacao,
+  alunoRecResponder: rec.alunoRecResponder,
+  profIndicarRecuperacao: rec.profIndicarRecuperacao,
+  profTirarRecuperacao: rec.profTirarRecuperacao,
+  profLiberarRecuperacao: rec.profLiberarRecuperacao,
+  profEncerrarRecuperacao: rec.profEncerrarRecuperacao,
+  profReabrirAvaliacaoRec: rec.profReabrirAvaliacaoRec,
+  profZerarRecuperacao: rec.profZerarRecuperacao,
+  profPedidoRecuperacao: rec.profPedidoRecuperacao,
+  profImportarPacoteRec: rec.profImportarPacoteRec,
+  profVerPacoteRec: rec.profVerPacoteRec,
+  profSalvarPacoteRec: rec.profSalvarPacoteRec,
+  profApagarPacoteRec: rec.profApagarPacoteRec,
+  profRespostasRecuperacao: rec.profRespostasRecuperacao,
 };
 
 export default async function handler(req, res) {

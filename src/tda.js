@@ -143,13 +143,39 @@ function formularioHtml() {
   </div>`;
 }
 
+/** 🔁 Recuperação (2ª chance): 10 atividades, liberadas pelo professor na aula para quem ele indicou. */
+function recuperacaoHtml() {
+  const r = t.recuperacao;
+  if (!r) return '';
+  const a = r.avaliacao;
+  const link = `./recuperacao.html?id=${encodeURIComponent(t.id)}`;
+  let corpo;
+  if (r.nota != null) {
+    corpo = `<p>Nota da recuperação: <b>${r.nota} de 10</b>${a && a.motivo === 'tempo' ? ' <span class="pt">(o tempo acabou antes do fim: o que faltou valeu zero)</span>' : ''}.
+      Fica valendo a maior nota${t.correcao ? `: <b>${pctTxt(t.correcao.vale)}</b>` : ''}.</p>
+      <p><a class="btn alt" href="${link}">👁 Ver as respostas</a></p>`;
+  } else if (r.liberada && !r.temPacote) {
+    corpo = `<p>🟢 Liberada até <b>${esc(r.ate)}</b>, mas o professor ainda está preparando as atividades. Aguarde um pouco e clique em ↻.</p>
+      <p><button class="btn alt" type="button" onclick="location.reload()">↻ Atualizar</button></p>`;
+  } else if (r.liberada) {
+    corpo = `<p>🟢 Liberada agora, até <b>${esc(r.ate)}</b>. São <b>10 atividades</b> (1 ponto cada), uma resposta por questão.</p>
+      <p><a class="btn" href="${link}">${a ? `▶ CONTINUAR (${a.respondidas}/${a.total})` : '▶ COMEÇAR AS 10 ATIVIDADES'}</a></p>`;
+  } else {
+    corpo = `<p>${a && a.reaberta ? `↩ O professor reabriu as suas atividades: você continua da questão ${a.respondidas + 1} quando ele liberar na aula.`
+      : 'Você foi indicado para a recuperação desta TDA. O professor libera na aula.'}</p>`;
+  }
+  return `<div class="panel caixa caixa-reescrita"><h2>🔁 RECUPERAÇÃO</h2>${corpo}</div>`;
+}
+
 function desenhar(extraTopo) {
   pararTudo();
   let html = (extraTopo || '') + proposta();
   const w = t.reescrita;
   modo = t.correcao && w && w.aberta ? 'reescrita' : 'tda';
   if (t.correcao) {
-    html += correcaoHtml() + reescritaHtml();
+    // Recuperação liberada agora: o cartão vem antes da correção, para o aluno achar logo.
+    const recTopo = t.recuperacao && t.recuperacao.liberada && t.recuperacao.nota == null;
+    html += recTopo ? recuperacaoHtml() + correcaoHtml() + reescritaHtml() : correcaoHtml() + recuperacaoHtml() + reescritaHtml();
     if (modo === 'reescrita') html += formularioHtml() + (t.entrega ? entregaHtml('PRIMEIRA ENTREGA (A QUE FOI CORRIGIDA)') : '');
     else if (t.entrega) html += entregaHtml(w && w.correcao ? 'PRIMEIRA ENTREGA' : 'SEU TRABALHO');
     if (w && w.correcao && w.entrega) html += entregaHtml('SUA REESCRITA', w.entrega);

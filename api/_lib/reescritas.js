@@ -68,15 +68,18 @@ export function feedbackParaAluno(q, c) {
   return c;
 }
 
-/** Recalcula a nota que vale (a maior entre a TDA e a reescrita) no documento da resposta. */
+/** Recalcula a nota que vale (a maior entre a TDA, a reescrita e a recuperação) no documento da resposta. */
 async function atualizarNotaQueVale(q, email) {
   const ref = db().collection('respostas').doc(idResposta(q.id, email));
-  const [nota, rw] = await Promise.all([ref.get(), db().collection('reescritas').doc(idResposta(q.id, email)).get()]);
+  const [nota, rw, rec] = await Promise.all([
+    ref.get(), db().collection('reescritas').doc(idResposta(q.id, email)).get(), db().collection('recuperacoes').doc(idResposta(q.id, email)).get(),
+  ]);
   if (!nota.exists) return;
   const n = nota.data();
   const tda = notaTda(n);
   const r = rw.exists && rw.data().correcao ? rw.data().correcao.percentual : -1;
-  await ref.update({ percentualTda: tda, percentual: Math.max(tda, r) });
+  const x = rec.exists && rec.data().concluidaEm && rec.data().nota != null ? rec.data().nota * 10 : -1;
+  await ref.update({ percentualTda: tda, percentual: Math.max(tda, r, x), percentualRec: x >= 0 ? x : null });
 }
 export { atualizarNotaQueVale };
 

@@ -181,3 +181,15 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .registro { list-style: none; padding: 0; margin: 8px 0; }
 .registro li { border-top: 1px solid #dee2e6; padding: 6px 0; }
 .registro .mais { background: #d3f9d8; } .registro .menos { background: #ffe3e3; text-decoration: line-through; }
+
+/* Recuperação: correção das 10 atividades */
+.opcoes-correcao { list-style: none; padding: 0; margin: 6px 0; }
+.opcoes-correcao li { padding: 4px 8px; border-radius: 4px; margin: 2px 0; }
+.opcoes-correcao li.ok { background: #dff5e1; }
+.opcoes-correcao li.nao { background: #fde2e2; }
+.questao.errada { border-left: 6px solid var(--pop); }
+.questao.certa { border-left: 6px solid #2e9d4a; }
+.pacote-q { border: 2px solid var(--ink); border-radius: 6px; padding: 10px; margin: 10px 0; background: var(--panel); }
+.pacote-q textarea, .pacote-q input[type=text] { width: 100%; box-sizing: border-box; }
+.pacote-q .linha-op { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.rec-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

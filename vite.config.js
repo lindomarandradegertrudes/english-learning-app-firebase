@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: { index: resolve('index.html'), caso: resolve('caso.html'), professor: resolve('professor.html'), resultados: resolve('resultados.html'),
           questionario: resolve('questionario.html'), questResultados: resolve('quest-resultados.html'),
-          tda: resolve('tda.html'), tdaResultados: resolve('tda-resultados.html') },
+          tda: resolve('tda.html'), tdaResultados: resolve('tda-resultados.html'), recuperacao: resolve('recuperacao.html') },
       },
     },
     plugins: [{
