@@ -17,6 +17,7 @@ import * as fichas from './_lib/fichas.js';
 import * as treinosRec from './_lib/treinos-rec.js';
 import * as relatorios from './_lib/relatorios.js';
 import * as ciclos from './_lib/ciclos.js';
+import * as reforco from './_lib/reforco.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -39,6 +40,8 @@ const ACOES = {
   profExcluirCiclo: ciclos.profExcluirCiclo,
   profProrrogarCiclo: ciclos.profProrrogarCiclo,
   profResultadosCiclo: ciclos.profResultadosCiclo,
+  alunoMeuReforco: reforco.alunoMeuReforco,
+  alunoNovoReforco: reforco.alunoNovoReforco,
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,

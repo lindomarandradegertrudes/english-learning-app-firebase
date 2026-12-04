@@ -14,10 +14,12 @@ import {
   estadoInicial_, corrigirTrava_, casoParaAluno_, visaoJogada_, patente_, avancar_, validarCaso_, somaPontos_,
 } from './regras.js';
 import { abrirTreinoRec, exigirRecLiberada } from './treinos-rec.js';
+import { abrirReforco } from './reforco.js';
 import { fichasLidasDe } from './fichas.js';
 import { camposMissao, agruparMissoes, degrauDoAluno, versaoPara } from './degraus.js';
 import { nivelDoAluno, calcularNiveis } from './questionarios.js';
-import { ciclosDaTurma, cicloLibera, atualizarNotasDoAluno, prazoDoAluno, dentroDoPrazo, notaDoCiclo, hojeIso } from './ciclos.js';
+import { ciclosDaTurma, cicloLibera, atualizarNotasDoAluno, prazoDoAluno, dentroDoPrazo, notaDoCiclo, hojeIso, reforcosDe, missoesDoAluno, atribuirReforcos } from './ciclos.js';
+import { perfilDoAluno } from './dificuldades.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -92,6 +94,8 @@ async function minhaJogada(tx, eu, jogadaId) {
 
 const jogadasDoAluno = async (email) => (await db().collection('jogadas').where('email', '==', email).get()).docs.map((d) => d.data());
 
+/** Casos montados para um aluno (treinos da recuperação e do Meu reforço): fora das listas. */
+const TREINOS = ['rec', 'reforco'];
 const CAMPOS_LISTA = ['id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas', 'missao', 'degrau', 'ordem', 'tema'];
 
 /** Casos para as listas (sem o JSON). Casos importados antes dos degraus ganham missao/degrau na 1ª leitura. */
@@ -105,7 +109,7 @@ export async function casosDaLista() {
     cheios.forEach((s) => { const c = casoDoDoc(s.data()); extra[s.id] = camposMissao(c.dados, c.id); lote.update(s.ref, extra[s.id]); });
     await lote.commit();
   }
-  return docs.map((d) => ({ ...d.data(), ...(extra[d.id] || {}) })).filter((c) => c.status !== 'rec');
+  return docs.map((d) => ({ ...d.data(), ...(extra[d.id] || {}) })).filter((c) => !TREINOS.includes(c.status));
 }
 
 /** Degrau atual do aluno e as 1ªs jogadas dele por caso. */
@@ -143,11 +147,22 @@ export async function alunoListarCasos(eu) {
   const contar = (id) => minhas.filter((j) => j.casoId === id).length;
   // Ciclos abertos da turma: os casos aparecem mesmo em Rascunho e valem nota.
   const todasDaSerie = new Map(agruparMissoes(todos.filter((c) => daMinhaSerie(eu, c.serie))).map((m) => [m.missao, m]));
+  // Reforço no ciclo: na 1ª vez, escolhe os casos de reforço do aluno (pelas habilidades mais fracas).
+  let perfil = null;
+  for (const ci of abertos) {
+    if (ci.reforco > 0 && !reforcosDe(ci, eu.email)) {
+      perfil = perfil || await perfilDoAluno(eu.email, eu.serie);
+      const feitas = new Set([...primeiras.values()].filter((j) => j.status === 'concluido').map((j) => j.casoId));
+      ci.reforcos = ci.reforcos.concat([{ email: eu.email, missoes: await atribuirReforcos(ci, eu.email, perfil, feitas) }]);
+    }
+  }
   const ciclos = abertos.sort((a, b) => a.prazo.localeCompare(b.prazo)).map((ci) => {
     const prazo = prazoDoAluno(ci, eu.email);
-    const itens = ci.missoes.filter((k) => todasDaSerie.has(k)).map((k) => {
+    const reforcos = reforcosDe(ci, eu.email) || [];
+    const itens = missoesDoAluno(ci, eu.email).filter((k) => todasDaSerie.has(k)).map((k) => {
       const v = versaoPara(todasDaSerie.get(k).versoes, primeiras, degrau);
       const it = item(v.caso, v.jogada, contar(v.caso.id));
+      it.reforco = reforcos.includes(k);
       it.noPrazo = !!(v.jogada && v.jogada.status === 'concluido' && dentroDoPrazo(v.jogada.concluidoEm, prazo));
       return it;
     });
@@ -164,7 +179,7 @@ export async function alunoListarCasos(eu) {
 async function versaoDoAluno(eu, caso, todas, peloCiclo) {
   if (!caso.dados.missao) return caso;
   const versoes = (await db().collection('casos').where('missao', '==', String(caso.dados.missao)).select(...CAMPOS_LISTA).get())
-    .docs.map((d) => d.data()).filter((c) => (peloCiclo ? c.status !== 'rec' : c.status === 'aberto') || c.id === caso.id);
+    .docs.map((d) => d.data()).filter((c) => (peloCiclo ? !TREINOS.includes(c.status) : c.status === 'aberto') || c.id === caso.id);
   if (versoes.length < 2) return caso;
   const todos = await casosDaLista();
   const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, todas);
@@ -174,7 +189,8 @@ async function versaoDoAluno(eu, caso, todas, peloCiclo) {
 
 export async function alunoAbrirCaso(eu, id) {
   let [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
-  const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, eu.professor ? [] : await fichasLidasDe(eu.email)) : null;
+  const lidas = !eu.professor && (caso.dados.recuperacao || caso.dados.reforco) ? await fichasLidasDe(eu.email) : [];
+  const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, lidas) : caso.dados.reforco ? await abrirReforco(caso, eu, lidas) : null;
   const peloCiclo = !rec && !eu.professor && daMinhaSerie(eu, caso.serie) && await cicloLibera(eu, caso.dados.missao || caso.id);
   if (!rec && !eu.professor && !peloCiclo && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   if (!rec && !eu.professor) caso = await versaoDoAluno(eu, caso, todas, peloCiclo);
@@ -184,7 +200,7 @@ export async function alunoAbrirCaso(eu, id) {
   return {
     caso: casoParaAluno_(caso), jogada: visaoJogada_(caso, j), professor: eu.professor, teste: false,
     patente: patente_(caso.serie === SERIE_TODAS ? '6º' : caso.serie, concluidos),
-    trilha: null, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao : null, appUrl: rec && !eu.professor ? rec.appUrl : null,
+    trilha: null, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao || null : null, appUrl: rec && !eu.professor ? rec.appUrl || null : null,
   };
 }
 
@@ -265,6 +281,7 @@ export async function alunoEnviarFinal(eu, jogadaId, texto) {
 export async function alunoNovaJogada(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
   if (caso.dados.recuperacao && !eu.professor) throw erro('Na recuperação, a 2ª tentativa é montada sozinha: toque em "NEXT".');
+  if (caso.dados.reforco && !eu.professor) throw erro('No Meu reforço, toque em "NEW TRAINING" para um treino novo.');
   if (!eu.professor && (!daMinhaSerie(eu, caso.serie) || (caso.status !== 'aberto' && !await cicloLibera(eu, caso.dados.missao || caso.id)))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id);
   if (!eu.professor && minhas.some((j) => j.status === 'andamento')) throw erro('Termine a jogada atual primeiro.');

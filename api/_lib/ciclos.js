@@ -8,13 +8,19 @@
  *   mas só quando o aluno conclui todos os casos no prazo ou quando o professor fecha o ciclo (aí os que faltam valem 0).
  * - Prazo especial por aluno (prorrogação). Reabrir volta a aceitar conclusões no prazo.
  *
- * Coleção: ciclos/{id} { id, turma, serie, mes, titulo, missoes:[missao], prazo:'AAAA-MM-DD', status, extensoes:[{email, prazo}], criadoEm, fechadoEm }
+ * - Reforço no ciclo (0, 1 ou 2 casos a mais por aluno): escolhidos uma vez para cada aluno (quando ele abre a lista), no banco da série:
+ *   casos fora do ciclo, de meses até o do ciclo, que treinam as habilidades mais fracas dele. Entram na nota como os outros.
+ *
+ * Coleção: ciclos/{id} { id, turma, serie, mes, titulo, missoes:[missao], prazo:'AAAA-MM-DD', status, extensoes:[{email, prazo}],
+ *                        reforco: 0|1|2, reforcos:[{email, missoes}], criadoEm, fechadoEm }
  */
 import { randomUUID } from 'node:crypto';
 import { db, erro } from './base.js';
 import { casosDaLista } from './casos.js';
 import { agruparMissoes, degrauDoAluno } from './degraus.js';
 import { idResposta, calcularNiveis } from './questionarios.js';
+import { habilidadeDe } from './habilidades.js';
+import { LIMIAR_DIFICULDADE } from './dificuldades.js';
 
 export const MAX_CASOS_CICLO = 3;
 const STATUS_CICLO = ['aberto', 'fechado'];
@@ -42,8 +48,14 @@ function cicloDoDoc(d) {
   return {
     id: d.id, turma: d.turma, serie: d.serie, mes: d.mes, titulo: d.titulo, missoes: d.missoes || [], prazo: d.prazo,
     status: d.status || 'aberto', extensoes: d.extensoes || [], fechadoEm: d.fechadoEm || null,
+    reforco: Math.min(Math.max(Number(d.reforco) || 0, 0), 2), reforcos: d.reforcos || [],
   };
 }
+
+/** Casos de reforço já escolhidos para o aluno (null = ainda não escolhidos). */
+export const reforcosDe = (c, email) => { const r = c.reforcos.find((x) => x.email === email); return r ? r.missoes : null; };
+/** Casos do aluno no ciclo: os comuns + os de reforço escolhidos para ele. */
+export const missoesDoAluno = (c, email) => c.missoes.concat(reforcosDe(c, email) || []);
 
 export const prazoDoAluno = (c, email) => (c.extensoes.find((x) => x.email === email) || {}).prazo || c.prazo;
 
@@ -78,13 +90,14 @@ async function primeirasDos(emails) {
 /** Situação de um aluno num ciclo: a 1ª jogada de qualquer versão de cada caso. */
 export function resultadoNoCiclo(ciclo, email, missoes, primeiras) {
   const prazo = prazoDoAluno(ciclo, email);
-  const itens = ciclo.missoes.filter((k) => missoes.has(k)).map((k) => {
+  const reforcos = reforcosDe(ciclo, email) || [];
+  const itens = missoesDoAluno(ciclo, email).filter((k) => missoes.has(k)).map((k) => {
     const m = missoes.get(k);
     const v = m.versoes.find((c) => primeiras.has(c.id));
     const j = v ? primeiras.get(v.id) : null;
     const feita = !!(j && j.status === 'concluido');
     return {
-      missao: k, titulo: m.titulo, degrau: v ? Number(v.degrau) || 0 : null, situacao: !j ? 'nao' : j.status,
+      missao: k, titulo: m.titulo, reforco: reforcos.includes(k), degrau: v ? Number(v.degrau) || 0 : null, situacao: !j ? 'nao' : j.status,
       pontos: j ? Number(j.pontos) || 0 : null, noPrazo: feita && dentroDoPrazo(j.concluidoEm, prazo),
       concluido_em: feita && dataDe(j.concluidoEm) ? dataDe(j.concluidoEm).toISOString() : '',
     };
@@ -105,13 +118,14 @@ async function gravarNotasCiclo(ciclo, emails, fechando) {
   const lote = db().batch();
   emails.forEach((email, i) => {
     const r = resultadoNoCiclo(ciclo, email, missoes, prim.get(email));
-    const completo = r.itens.length > 0 && r.itens.every((x) => x.noPrazo);
+    const semReforco = ciclo.reforco > 0 && !reforcosDe(ciclo, email);
+    const completo = !semReforco && r.itens.length > 0 && r.itens.every((x) => x.noPrazo);
     if (r.nota === null || (!fechando && !completo)) { if (existentes[i].exists) lote.delete(refs[i]); return; }
     const antes = existentes[i].exists ? existentes[i].data() : null;
     lote.set(refs[i], {
       questionarioId: ciclo.id, email, turma: ciclo.turma, pontuacao: Math.round(r.nota * r.itens.length), total: 100 * r.itens.length,
       percentual: r.nota, origem: 'jogos', respondidoEm: antes ? antes.respondidoEm : new Date(),
-      detalheJson: JSON.stringify({ casos: r.itens.map((x) => ({ missao: x.missao, degrau: x.degrau, pontos: x.noPrazo ? x.pontos : 0 })) }),
+      detalheJson: JSON.stringify({ casos: r.itens.map((x) => ({ missao: x.missao, degrau: x.degrau, reforco: x.reforco, pontos: x.noPrazo ? x.pontos : 0 })) }),
     });
   });
   await lote.commit();
@@ -119,14 +133,51 @@ async function gravarNotasCiclo(ciclo, emails, fechando) {
 
 /** Quando o aluno conclui a 1ª jogada de um caso: atualiza as notas dos ciclos abertos da turma que têm esse caso. */
 export async function atualizarNotasDoAluno(eu, missao) {
-  const cs = (await ciclosDaTurma(eu.turma, true)).filter((c) => c.missoes.includes(missao));
+  const cs = (await ciclosDaTurma(eu.turma, true)).filter((c) => missoesDoAluno(c, eu.email).includes(missao));
   for (const c of cs) await gravarNotasCiclo(c, [eu.email]);
 }
 
 /** O caso (missão) está num ciclo aberto da turma do aluno? Então ele joga mesmo em Rascunho. */
 export async function cicloLibera(eu, missao) {
   if (eu.professor || !eu.turma) return false;
-  return (await ciclosDaTurma(eu.turma, true)).some((c) => c.missoes.includes(missao));
+  return (await ciclosDaTurma(eu.turma, true)).some((c) => missoesDoAluno(c, eu.email).includes(missao));
+}
+
+/**
+ * Escolhe os casos de reforço de um aluno num ciclo (uma vez): no banco da série, casos fora do ciclo, de meses até o do ciclo,
+ * cujos cadeados treinam as habilidades em que ele tem menor acerto; primeiro os que ele ainda não fez. Sem dados, os mais recentes.
+ * perfil: perfilDoAluno; feitas: Set dos casos (ids) que ele já concluiu. Devolve a lista gravada no ciclo.
+ */
+export async function atribuirReforcos(ciclo, email, perfil, feitas) {
+  const pct = new Map(perfil.map((p) => [p.id, p]));
+  const s = await db().collection('casos').where('serie', '==', ciclo.serie).get();
+  const grupos = new Map();
+  s.docs.forEach((d) => {
+    const c = d.data();
+    if (c.status === 'rec' || c.status === 'reforco') return;
+    let dados = {};
+    try { dados = JSON.parse(c.dadosJson || '{}'); } catch (e) { return; }
+    const k = dados.missao || c.id;
+    if (ciclo.missoes.includes(k) || String(dados.mes || c.mes) > ciclo.mes) return;
+    if (!grupos.has(k)) grupos.set(k, { missao: k, mes: String(dados.mes || c.mes), habs: new Set(), feito: false });
+    const g = grupos.get(k);
+    (dados.travas || []).forEach((t) => (t.etiquetas || []).forEach((e) => { const h = habilidadeDe(ciclo.serie, e.foco, e.codigo); if (h) g.habs.add(h.id); }));
+    if (feitas.has(c.id)) g.feito = true;
+  });
+  const candidatos = [...grupos.values()].map((g) => {
+    let pontos = 0;
+    g.habs.forEach((h) => { const p = pct.get(h); if (p) pontos += Math.max(0, LIMIAR_DIFICULDADE + 20 - p.pct) + (p.dificuldade ? 40 : 0); });
+    return { ...g, pontos };
+  }).sort((a, b) => (a.feito - b.feito) || (b.pontos - a.pontos) || b.mes.localeCompare(a.mes));
+  const escolhidos = candidatos.slice(0, ciclo.reforco).map((c) => c.missao);
+  return db().runTransaction(async (tx) => {
+    const ref = db().collection('ciclos').doc(ciclo.id);
+    const atual = cicloDoDoc((await tx.get(ref)).data());
+    const ja = reforcosDe(atual, email);
+    if (ja) return ja;
+    tx.update(ref, { reforcos: [...atual.reforcos, { email, missoes: escolhidos }] });
+    return escolhidos;
+  });
 }
 
 const emailsDaTurma = async (turma) => (await db().collection('alunos').where('turma', '==', turma).select('email').get()).docs.map((d) => d.id);
@@ -157,7 +208,7 @@ export async function profListarCiclos(eu) {
       return {
         id: c.id, turma: c.turma, serie: c.serie, mes: c.mes, titulo: c.titulo, prazo: c.prazo, status: c.status,
         missoes: c.missoes.map((k) => ({ missao: k, titulo: missoes.has(k) ? missoes.get(k).titulo : '(caso excluído)' })),
-        alunos: porTurma[c.turma] || 0, comNota: deste.length, extensoes: c.extensoes.length,
+        alunos: porTurma[c.turma] || 0, comNota: deste.length, extensoes: c.extensoes.length, reforco: c.reforco,
         media: deste.length ? um(deste.reduce((s, r) => s + r.percentual, 0) / deste.length) : null,
       };
     }).sort((a, b) => b.mes.localeCompare(a.mes) || a.turma.localeCompare(b.turma)),
@@ -175,6 +226,7 @@ export async function profSalvarCiclo(eu, dados) {
   const mes = String(dados.mes || '').trim();
   const prazo = String(dados.prazo || '').trim();
   const lista = [...new Set((dados.missoes || []).map(String))];
+  const reforco = Math.min(Math.max(Number(dados.reforco) || 0, 0), 2);
   if (!titulo) throw erro('Dê um título ao ciclo (ex.: "Jogos de março").');
   if (!/^\d{4}-\d{2}$/.test(mes)) throw erro('Escolha o mês do ciclo.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(prazo)) throw erro('Escolha a data do prazo.');
@@ -190,7 +242,8 @@ export async function profSalvarCiclo(eu, dados) {
   if (dados.id) {
     const c = await lerCiclo(dados.id);
     if (c.serie !== serie) throw erro(`Os casos precisam ser do ${c.serie} ano, a série da turma ${c.turma}.`);
-    await col.doc(c.id).update({ titulo, mes, prazo, missoes: lista, atualizadoEm: new Date() });
+    // Mudou a quantidade de reforço: cada aluno recebe uma escolha nova.
+    await col.doc(c.id).update({ titulo, mes, prazo, missoes: lista, reforco, ...(reforco !== c.reforco ? { reforcos: [] } : {}), atualizadoEm: new Date() });
     await gravarNotasCiclo(await lerCiclo(c.id), await emailsDaTurma(c.turma));
     return profListarCiclos(eu);
   }
@@ -203,7 +256,7 @@ export async function profSalvarCiclo(eu, dados) {
     if (daSerie.get(t) !== serie) throw erro(`A turma ${t} não é do ${serie} ano.`);
   });
   for (const t of turmas) {
-    const c = { id: 'ciclo-' + randomUUID().slice(0, 8), turma: t, serie, mes, titulo, missoes: lista, prazo, status: 'aberto', extensoes: [], criadoEm: new Date(), fechadoEm: null };
+    const c = { id: 'ciclo-' + randomUUID().slice(0, 8), turma: t, serie, mes, titulo, missoes: lista, prazo, status: 'aberto', extensoes: [], reforco, reforcos: [], criadoEm: new Date(), fechadoEm: null };
     await col.doc(c.id).set(c);
     // Quem já concluiu algum desses casos (no prazo) já recebe a nota.
     await gravarNotasCiclo(cicloDoDoc(c), await emailsDaTurma(t));
@@ -261,7 +314,7 @@ export async function profResultadosCiclo(eu, id) {
   const notas = Object.fromEntries(notasSnap.docs.map((d) => [d.get('email'), d.get('percentual')]));
   const comDegrau = new Set(casos.filter((x) => Number(x.degrau)).map((x) => x.id));
   return {
-    ciclo: { id: c.id, titulo: c.titulo, turma: c.turma, serie: c.serie, prazo: c.prazo, status: c.status, mes: c.mes, hoje: hojeIso() },
+    ciclo: { id: c.id, titulo: c.titulo, turma: c.turma, serie: c.serie, prazo: c.prazo, status: c.status, mes: c.mes, hoje: hojeIso(), reforco: c.reforco },
     missoes: c.missoes.map((k) => ({ missao: k, titulo: missoes.has(k) ? missoes.get(k).titulo : '(caso excluído)' })),
     linhas: alunos.map((a) => {
       const r = resultadoNoCiclo(c, a.email, missoes, prim.get(a.email));
@@ -269,6 +322,7 @@ export async function profResultadosCiclo(eu, id) {
         email: a.email, nome: a.nome, prazo: r.prazo, prorrogado: r.prazo !== c.prazo,
         degrauAtual: degrauDoAluno((niv.niveis[a.email] || {}).nivel || '', [...prim.get(a.email).values()], comDegrau),
         itens: r.itens, parcial: r.nota, nota: notas[a.email] != null ? notas[a.email] : null,
+        semReforco: c.reforco > 0 && !reforcosDe(c, a.email),
       };
     }),
   };

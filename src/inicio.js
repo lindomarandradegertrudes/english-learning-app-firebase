@@ -95,24 +95,55 @@ function blocoCiclos(cs, r) {
     const completo = ci.missoes.length && ci.missoes.every((c) => c.noPrazo);
     return `<h2 class="serie-titulo">📅 ${esc(ci.titulo)}</h2>
     <div class="ciclo-topo"><span class="${ci.vencido ? 'vencido' : ''}">${ci.vencido ? 'prazo encerrado em ' : 'até '}${dataCurta(ci.prazo)}</span><span>· vale nota</span></div>
-    <div class="missoes">${ci.missoes.map((c) => cartaoCaso(c, r, c.situacao === 'concluido' && !c.noPrazo ? ' · ⏰ depois do prazo' : '')).join('')}</div>
+    <div class="missoes">${ci.missoes.map((c) => cartaoCaso(c, r, (c.reforco ? ' · 💪 reforço para você' : '') + (c.situacao === 'concluido' && !c.noPrazo ? ' · ⏰ depois do prazo' : ''))).join('')}</div>
     <p class="panel caixa ciclo-media">Média do ciclo: <b>${ci.nota != null ? String(ci.nota).replace('.', ',') + ' pontos' : '—'}</b>
       <span class="pt">· ${completo ? 'ciclo concluído! 🎉' : 'parcial: conclua todos os casos até o prazo (os que faltarem valem 0)'}</span></p>`;
   }).join('');
 }
 
-function desenhar(r, qs, ts, dia, grupo) {
+/** "Meu reforço": treino de 4 cadeados das habilidades mais fracas, sem nota. */
+function cartaoReforco(m) {
+  if (!m || (!m.disponivel && !m.atual)) return '';
+  const alvos = m.alvos.map((a) => `<b>${esc(a.nome)}</b>${a.dificuldade ? ' ⚠️' : ''}`).join(' + ');
+  return `<div class="panel caixa cartao-reforco"><h2>💪 MEU REFORÇO</h2>
+    <p>Treino rápido de 4 cadeados${alvos ? ': ' + alvos : ''}. <span class="pt">Não vale nota.${m.feitos ? ' · ' + m.feitos + (m.feitos === 1 ? ' treino feito' : ' treinos feitos') : ''}</span></p>
+    <p>${m.atual ? `<a class="btn" href="${esc(m.atual)}">CONTINUE ›</a>` : '<button class="btn" type="button" id="btn-reforco">TRAIN ›</button>'}</p>
+    <p class="aviso-pagina" id="aviso-reforco" aria-live="polite"></p></div>`;
+}
+
+function desenhar(r, qs, ts, dia, grupo, reforco) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
   else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
-  const ciclos = blocoCiclos(r.ciclos, r);
+  const ciclos = blocoCiclos(r.ciclos, r) + cartaoReforco(reforco);
   if (!r.casos.length && !ciclos) {
     $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
     return;
   }
   const series = [...new Set(r.casos.map((c) => c.serie))];
-  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + ciclos + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}${ciclos ? ' <span class="pt">· treino livre, sem nota</span>' : ''}</h2>
+  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + ciclos + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}${r.ciclos && r.ciclos.length ? ' <span class="pt">· treino livre, sem nota</span>' : ''}</h2>
     <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => cartaoCaso(c, r)).join('')}</div>`).join('');
 }
+
+/** TRAIN ›: monta o treino e abre. Se o servidor demorar, o navegador pode bloquear a abertura: o botão vira o link START ›. */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#btn-reforco');
+  if (!b) return;
+  b.disabled = true;
+  b.textContent = 'LOADING…';
+  chamar('alunoNovoReforco').then((r) => {
+    const a = document.createElement('a');
+    a.className = 'btn';
+    a.href = r.url;
+    a.textContent = 'START ›';
+    b.replaceWith(a);
+    location.href = r.url;
+  }).catch((err) => {
+    b.disabled = false;
+    b.textContent = 'TRAIN ›';
+    $('aviso-reforco').className = 'aviso-pagina erro';
+    $('aviso-reforco').textContent = err.message;
+  });
+});
 
 (async () => {
   const u = await exigirLogin();
@@ -121,8 +152,8 @@ function desenhar(r, qs, ts, dia, grupo) {
   mostrarConta(u);
   $('conteudo').innerHTML = '<div class="carregando">LOADING…</div>';
   try {
-    const [r, qs, ts, dia, grupo] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null)]);
-    desenhar(r, qs, ts, dia, grupo);
+    const [r, qs, ts, dia, grupo, reforco] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null), chamar('alunoMeuReforco').catch(() => null)]);
+    desenhar(r, qs, ts, dia, grupo, reforco);
   } catch (e) {
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
   }

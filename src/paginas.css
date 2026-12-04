@@ -244,4 +244,5 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 /* Ciclos (tela do aluno) */
 .ciclo-topo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 6px 0 8px; }
 .ciclo-topo .vencido { color: #c0392b; font-weight: 700; }
-.ciclo-media { margin: 10px 0 0; }
+.ciclo-media { margin: 10px 0 18px; }
+.cartao-reforco h2 { margin-bottom: 4px; }

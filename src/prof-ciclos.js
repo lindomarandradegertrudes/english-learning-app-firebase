@@ -39,7 +39,7 @@ function desenharLista() {
     <tbody>${cs.map((c) => `<tr>
       <td><b>${esc(c.turma)}</b></td>
       <td><b>${esc(c.titulo)}</b><div class="pt">${esc(c.mes)}</div></td>
-      <td>${c.missoes.map((m) => `<span class="ci-chip">${esc(m.titulo)}</span>`).join('')}</td>
+      <td>${c.missoes.map((m) => `<span class="ci-chip">${esc(m.titulo)}</span>`).join('')}${c.reforco ? `<div class="pt">+ ${c.reforco} de reforço por aluno</div>` : ''}</td>
       <td>${dataBr(c.prazo)}${c.prazo < hoje() ? '<div class="pt">vencido</div>' : ''}${c.extensoes ? `<div class="pt">${c.extensoes} prorrogado(s)</div>` : ''}</td>
       <td><select class="filtro" data-ci-status="${esc(c.id)}">
         <option value="aberto"${c.status === 'aberto' ? ' selected' : ''}>Aberto</option>
@@ -67,7 +67,9 @@ function desenharForm(serie) {
     <p><b>Turmas</b> (um ciclo para cada turma marcada):<br>${estado.turmas.filter((t) => t.serie === serie).map((t) => `<label class="ci-marca"><input type="checkbox" name="ci-turma" value="${esc(t.turma)}"> ${esc(t.turma)}</label>`).join('') || '<span class="pt">Nenhuma turma desta série.</span>'}</p>`}
     <p class="linha-turma"><label>Título <input class="filtro" id="ci-titulo" maxlength="80" value="${esc(c ? c.titulo : '')}" placeholder="Jogos de março"></label>
       <label>Mês <input class="filtro" type="month" id="ci-mes" value="${esc(c ? c.mes : hoje().slice(0, 7))}"></label>
-      <label>Prazo <input class="filtro" type="date" id="ci-prazo" value="${esc(c ? c.prazo : '')}"></label></p>
+      <label>Prazo <input class="filtro" type="date" id="ci-prazo" value="${esc(c ? c.prazo : '')}"></label>
+      <label>Reforço por aluno <select class="filtro" id="ci-reforco">${[0, 1, 2].map((n) => `<option value="${n}"${(c ? c.reforco : 0) === n ? ' selected' : ''}>${n === 0 ? 'nenhum' : n + (n === 1 ? ' caso' : ' casos')}</option>`).join('')}</select></label></p>
+    <p class="pt">Reforço: cada aluno recebe mais 1 ou 2 casos do banco da série (fora do ciclo, de meses até o do ciclo) que treinam as habilidades mais fracas dele. Eles entram na nota do ciclo.${c && c.reforco ? ' Mudar a quantidade faz uma escolha nova para cada aluno.' : ''}</p>
     <p><b>Casos</b> (de 1 a 3; cada aluno joga a versão do seu degrau):</p>
     <div class="ci-casos">${ms.map((m) => `<label class="ci-marca"><input type="checkbox" name="ci-missao" value="${esc(m.missao)}"${marcados.includes(m.missao) ? ' checked' : ''}>
       <b>${esc(m.titulo)}</b> <span class="pt">${esc(m.mes)}</span> <span class="estrelas">${m.degraus.map((d) => '★'.repeat(d)).join(' ')}</span></label>`).join('') || `<p class="vazio">Nenhum caso do ${esc(serie)} ano. Importe os casos abaixo.</p>`}</div>
@@ -91,11 +93,12 @@ function desenharResultados() {
     <p class="pt">Prazo da turma: ${dataBr(c.prazo)} · ${c.status === 'aberto' ? 'aberto' : 'fechado (notas congeladas)'}. Em cada caso: degrau jogado e pontos.
       ✔ = concluído no prazo · ⏰ = concluído depois do prazo (vale 0). <b>Nota</b> = a que entrou no nível; <b>parcial</b> = a média até agora (o que falta vale 0).</p>
     <div class="table-wrap"><table class="tabela-prof">
-      <thead><tr><th>Aluno</th><th>Degrau atual</th>${res.missoes.map((m) => `<th>${esc(m.titulo)}</th>`).join('')}<th>Prazo do aluno</th><th>Nota</th></tr></thead>
+      <thead><tr><th>Aluno</th><th>Degrau atual</th>${res.missoes.map((m) => `<th>${esc(m.titulo)}</th>`).join('')}${c.reforco ? '<th>💪 Reforço</th>' : ''}<th>Prazo do aluno</th><th>Nota</th></tr></thead>
       <tbody>${res.linhas.map((l) => `<tr>
         <td><b>${esc(l.nome)}</b></td>
         <td><span class="estrelas">${estrelas(l.degrauAtual)}</span></td>
-        ${res.missoes.map((m) => { const i = l.itens.find((x) => x.missao === m.missao); return `<td>${i ? marca(i) : ''}</td>`; }).join('')}
+        ${res.missoes.map((m) => { const i = l.itens.find((x) => x.missao === m.missao && !x.reforco); return `<td>${i ? marca(i) : ''}</td>`; }).join('')}
+        ${c.reforco ? `<td>${l.semReforco ? '<span class="pt">escolhido quando o aluno abrir o app</span>' : l.itens.filter((x) => x.reforco).map((i) => `<div><b>${esc(i.titulo)}</b>: ${marca(i)}</div>`).join('') || '<span class="pt">nenhum caso disponível</span>'}</td>` : ''}
         <td><input class="filtro" type="date" value="${esc(l.prazo)}" data-ci-prazo="${esc(l.email)}">
           ${l.prorrogado ? `<button class="btn alt" type="button" data-ci-volta="${esc(l.email)}" title="Voltar ao prazo da turma">↺</button><div class="pt">prazo especial</div>` : ''}</td>
         <td>${l.nota != null ? `<b>${num(l.nota)}</b>` : l.parcial != null ? `<span class="pt">parcial ${num(l.parcial)}</span>` : '—'}</td></tr>`).join('')}</tbody>
@@ -146,7 +149,7 @@ export async function montarCiclos(el, casos) {
     if (b.id === 'ci-salvar') {
       acao(b, async () => {
         const dados = {
-          id: editando ? editando.id : '', titulo: $('ci-titulo').value, mes: $('ci-mes').value, prazo: $('ci-prazo').value,
+          id: editando ? editando.id : '', titulo: $('ci-titulo').value, mes: $('ci-mes').value, prazo: $('ci-prazo').value, reforco: Number($('ci-reforco').value),
           missoes: [...el.querySelectorAll('input[name="ci-missao"]:checked')].map((i) => i.value),
           turmas: [...el.querySelectorAll('input[name="ci-turma"]:checked')].map((i) => i.value),
         };

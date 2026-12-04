@@ -584,7 +584,7 @@
     b.textContent = 'LOADING…';
     chamar('alunoNovoReforco').then(function (r) {
       /* Se o servidor demorou, o Chrome bloqueia a abertura automática: o botão vira um link "START ›". */
-      var url = comComo(APP + '?caso=' + encodeURIComponent(r.id));
+      var url = comComo(r.url || (APP + '?caso=' + encodeURIComponent(r.id)));
       var a = document.createElement('a');
       a.className = b.className;
       a.href = url;
