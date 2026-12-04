@@ -7,6 +7,7 @@ import { montarGrupos, abrirGrupos } from './prof-grupos.js';
 import { montarHabilidades, abrirHabilidades } from './prof-habilidades.js';
 import { montarRelatorios, abrirRelatorios } from './prof-relatorios.js';
 import { montarCiclos } from './prof-ciclos.js';
+import { montarVirada, abrirVirada } from './prof-virada.js';
 
 let casos = [];
 let alunos = [];
@@ -111,6 +112,7 @@ function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; desenharAlunos
 async function abrirAlunos() {
   if (abrirAlunos.feito) return;
   abrirAlunos.feito = true;
+  abrirVirada();
   try { receberAlunos(await chamar('profListarAlunos')); } catch (e) {
     abrirAlunos.feito = false;
     $('lista-alunos').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
@@ -160,6 +162,7 @@ function mostrarAba(qual) {
         <label>Avançado <input class="filtro num" type="number" id="faixa-a" min="1" max="100"></label>
         <button class="btn alt" type="button" id="salvar-faixas">Salvar faixas</button></p>
       <div class="aviso-pagina" id="aviso-faixas" aria-live="polite"></div></div>
+    <div id="virada-area"></div>
     </div>
     <div id="aba-casos">
     <div id="ciclos-area"></div>
@@ -186,6 +189,7 @@ function mostrarAba(qual) {
   montarGrupos($('aba-grupos'));
   montarHabilidades($('aba-habilidades'));
   montarRelatorios($('aba-relatorios'));
+  montarVirada($('virada-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
   if (['#alunos', '#questionarios', '#tdas', '#diarias', '#grupos', '#habilidades', '#relatorios'].includes(location.hash)) mostrarAba(location.hash.slice(1));
 

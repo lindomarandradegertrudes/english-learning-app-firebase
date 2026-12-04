@@ -291,3 +291,14 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
 .hab-grupo .g { display: inline-block; background: #f8f9fa; border-radius: 8px; padding: 4px 10px; margin: 4px 6px 0 0; font-size: .9rem; }
 .hab-barra { height: 10px; border-radius: 99px; background: #eee; overflow: hidden; }
 .hab-barra i { display: block; height: 100%; }
+
+/* Virada de ano (aba ALUNOS) */
+.vr-passo { border-top: 2px dashed var(--soft); margin-top: 12px; padding-top: 6px; }
+.vr-passo h3 { margin: 4px 0; font-size: 1.15rem; }
+.vr-check { margin: 4px 0; padding-left: 4px; list-style: none; }
+.vr-falta { color: var(--pop); }
+.vr-sem td { background: #fff0f3; }
+.vr-turma { margin: 8px 0; }
+.vr-turma summary { cursor: pointer; padding: 4px 0; }
+.btn.perigo { background: var(--pop); }
+.btn.perigo:disabled { opacity: .45; cursor: not-allowed; }

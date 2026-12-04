@@ -6,7 +6,7 @@
  */
 import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
-import { baixarXlsx } from './xlsx.js';
+import { baixarAbasDoServidor } from './xlsx.js';
 import { VISTAS_JOGOS, htmlJogos, subtituloJogos, mudouJogos, cliqueJogos, exportarJogos, limparJogos } from './prof-rel-jogos.js';
 
 const CORES_NIVEL = { Iniciante: '#ff8787', Básico: '#ffd43b', Intermediário: '#74c0fc', Avançado: '#69db7c' };
@@ -221,16 +221,7 @@ async function exportar(b) {
   aviso('Montando a planilha…');
   try {
     const p = await chamar('profDadosPlanilha');
-    const abas = p.abas.map((a) => {
-      const todas = [a.cabecalho, ...a.linhas];
-      return {
-        nome: a.nome, congelar: [0, 1],
-        larguras: a.cabecalho.map((_, j) => Math.min(50, Math.max(8, ...todas.map((l) => String(l[j] == null ? '' : l[j]).length + 2)))),
-        linhas: [a.cabecalho.map((v) => ({ v, cor: 'cabecalho', negrito: true })), ...a.linhas],
-      };
-    });
-    const nome = `Relatório - English Learning App - ${p.gerado.replace(/[\\/:*?"<>|]/g, '-').replace(/,/g, '')}.xlsx`;
-    baixarXlsx(nome, abas, { cabecalho: 'dbe4ff' });
+    const nome = baixarAbasDoServidor(p, 'Relatório');
     aviso(`📥 ${nome} baixado. Abra no Excel ou envie ao Google Drive (ele converte para Planilhas).`);
   } catch (e) { aviso(e.message, true); } finally { b.disabled = false; }
 }

@@ -136,6 +136,21 @@ export function montarXlsx(abas, cores) {
   return zip(arquivos);
 }
 
+/** Baixa a planilha que o servidor montou ({ gerado, abas: [{ nome, cabecalho, linhas }] }). Devolve o nome do arquivo. */
+export function baixarAbasDoServidor(p, prefixo) {
+  const abas = p.abas.map((a) => {
+    const todas = [a.cabecalho, ...a.linhas];
+    return {
+      nome: a.nome, congelar: [0, 1],
+      larguras: a.cabecalho.map((_, j) => Math.min(50, Math.max(8, ...todas.map((l) => String(l[j] == null ? '' : l[j]).length + 2)))),
+      linhas: [a.cabecalho.map((v) => ({ v, cor: 'cabecalho', negrito: true })), ...a.linhas],
+    };
+  });
+  const nome = `${prefixo} - English Learning App - ${p.gerado.replace(/[\\/:*?"<>|]/g, '-').replace(/,/g, '')}.xlsx`;
+  baixarXlsx(nome, abas, { cabecalho: 'dbe4ff' });
+  return nome;
+}
+
 export function baixarXlsx(nomeArquivo, abas, cores) {
   const url = URL.createObjectURL(montarXlsx(abas, cores));
   const a = document.createElement('a');
