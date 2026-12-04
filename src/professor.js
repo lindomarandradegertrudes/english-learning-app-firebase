@@ -225,6 +225,8 @@ function mostrarAba(qual) {
 
   try { casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {
     $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
+    $('trilha').innerHTML = '';
+    $('trilha-carregar').hidden = true;
     return;
   }
 
