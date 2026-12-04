@@ -62,12 +62,13 @@ function desenhar() {
       </table></div>`).join('')}</div>
 
     <div class="panel caixa"><h2>ALUNOS · <span class="serie-num">${esc(d.turma)}</span></h2>
-      <p>Vale a 1ª jogada de cada aluno; as outras contam como treino. <b>Zerar</b> apaga as jogadas do aluno neste caso${d.versoes.length > 1 ? ' (em todos os degraus)' : ''} e ele recomeça valendo.${d.temDegrau ? ' <b>Degrau atual</b>: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★), sobe com 80+ em 2 casos seguidos e desce com menos de 40.' : ''}</p>
+      <p>Vale a 1ª jogada de cada aluno; as outras contam como treino. <b>Zerar</b> apaga as jogadas do aluno neste caso${d.versoes.length > 1 ? ' (em todos os degraus)' : ''} e ele recomeça valendo.${d.temDegrau ? ' <b>Degrau atual</b>: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★), sobe com 80+ em 2 casos seguidos e desce com menos de 40.' : ''}${d.trilhaTotal ? ' <b>Trilha</b> = missões da Trilha Base que o aluno já concluiu.' : ''}</p>
       ${d.linhas.length ? `<div class="table-wrap"><table class="tabela-prof">
-        <thead><tr><th>Aluno</th>${d.temDegrau ? '<th>Degrau atual</th><th>Jogou</th>' : ''}<th>Situação</th><th>Pontos</th><th>Cadeados</th><th>Erros</th><th>Dicas</th><th>Treinos</th><th>Concluiu em</th><th></th></tr></thead>
+        <thead><tr><th>Aluno</th>${d.temDegrau ? '<th>Degrau atual</th><th>Jogou</th>' : ''}${d.trilhaTotal ? '<th>Trilha</th>' : ''}<th>Situação</th><th>Pontos</th><th>Cadeados</th><th>Erros</th><th>Dicas</th><th>Treinos</th><th>Concluiu em</th><th></th></tr></thead>
         <tbody>${d.linhas.map((l) => `<tr>
           <td><b>${esc(l.nome)}</b></td>
           ${d.temDegrau ? `<td><span class="estrelas">${estrelas(l.degrauAtual)}</span></td><td>${l.degrau ? `<span class="estrelas">${estrelas(l.degrau)}</span>` : ''}</td>` : ''}
+          ${d.trilhaTotal ? `<td>${l.trilha} / ${d.trilhaTotal}</td>` : ''}
           <td><span class="situacao ${l.situacao === 'concluido' ? 'aberto' : ''}">${SITUACAO[l.situacao]}</span></td>
           <td><b>${l.pontos === null ? '—' : l.pontos}</b></td>
           <td>${chips(l)}</td>
@@ -94,9 +95,9 @@ function exportar() {
   const d = dados;
   const nCad = Math.max(0, ...d.versoes.map((v) => v.travas));
   const cadeados = Array.from({ length: nCad }, (_, i) => i);
-  const cab = ['Aluno', 'E-mail', 'Turma'].concat(d.temDegrau ? ['Degrau atual', 'Degrau jogado'] : [], ['Situação', 'Pontos', 'Erros', 'Dicas', 'Revelados', 'Treinos', 'Concluiu em'])
+  const cab = ['Aluno', 'E-mail', 'Turma'].concat(d.temDegrau ? ['Degrau atual', 'Degrau jogado'] : [], d.trilhaTotal ? ['Trilha (missões feitas)'] : [], ['Situação', 'Pontos', 'Erros', 'Dicas', 'Revelados', 'Treinos', 'Concluiu em'])
     .concat(cadeados.map((i) => `Cadeado ${i + 1}`), ['Frase final']);
-  const linhas = d.linhas.map((l) => [l.nome, l.email, d.turma].concat(d.temDegrau ? [l.degrauAtual, l.degrau || ''] : [], [SITUACAO[l.situacao], l.pontos === null ? '' : l.pontos,
+  const linhas = d.linhas.map((l) => [l.nome, l.email, d.turma].concat(d.temDegrau ? [l.degrauAtual, l.degrau || ''] : [], d.trilhaTotal ? [`${l.trilha} de ${d.trilhaTotal}`] : [], [SITUACAO[l.situacao], l.pontos === null ? '' : l.pontos,
     l.situacao === 'nao' ? '' : l.erros, l.situacao === 'nao' ? '' : l.dicas, l.situacao === 'nao' ? '' : l.revelados, l.treinos, data(l.concluido_em)])
     .concat(cadeados.map((i) => { const t = l.travas[i]; return !t ? '' : t.aberta ? t.pontos : 'fechado'; }), [l.final_texto]));
   const cel = (v) => { const s = String(v == null ? '' : v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };

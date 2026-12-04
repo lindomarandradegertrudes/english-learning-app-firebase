@@ -234,6 +234,12 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
   body.imprimindo-rel #impressao-rel { display: block; }
   #impressao-rel * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* Trilha Base (Detective Academy) */
+.trilha-topo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; margin: 4px 0 0; }
+.trilha-barra { height: 12px; border: 2px solid var(--ink); border-radius: 99px; background: #fff; overflow: hidden; margin: 6px 0 12px; }
+.trilha-barra i { display: block; height: 100%; background: #ffb547; }
+.missao.bloqueada { opacity: .55; cursor: not-allowed; }
+.missao.bloqueada:hover { transform: none; box-shadow: var(--pop-shadow); }
 /* Relatórios dos jogos (5e-2) */
 .rj-tab th, .rj-tab td { text-align: center; white-space: nowrap; }
 .rj-tab th:first-child, .rj-tab td:first-child, .rj-tab td.esq { text-align: left; }

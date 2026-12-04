@@ -22,10 +22,10 @@ function aviso(texto, ehErro, id) {
 const estrelas = (n) => (n ? '★'.repeat(n) + '☆'.repeat(3 - n) : '');
 
 /** Uma linha por missão: as versões ★/★★/★★★ do mesmo caso ficam juntas, com uma situação só. */
-function missoes() {
+function missoes(trilha) {
   const m = new Map();
-  casos.forEach((c) => {
-    if (!m.has(c.missao)) m.set(c.missao, { missao: c.missao, serie: c.serie, mes: c.mes, titulo: c.titulo, versoes: [] });
+  casos.filter((c) => (c.serie === 'todas') === !!trilha).forEach((c) => {
+    if (!m.has(c.missao)) m.set(c.missao, { missao: c.missao, serie: c.serie, mes: c.mes, titulo: c.titulo, ordem: c.ordem, tema: c.tema, versoes: [] });
     m.get(c.missao).versoes.push(c);
   });
   return [...m.values()].map((x) => {
@@ -54,6 +54,30 @@ function desenharLista() {
         <button class="btn ${m.status === 'aberto' ? 'alt' : ''}" type="button" data-status="${esc(m.missao)}" data-para="${m.status === 'aberto' ? 'rascunho' : 'aberto'}">${m.status === 'aberto' ? 'Fechar' : 'Abrir'}</button>
         <button class="btn alt" type="button" data-excluir="${esc(m.missao)}">Excluir</button>
       </td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum caso ainda. Cole o JSON acima e clique em Importar.</p>';
+}
+
+/** Trilha Base · Detective Academy: uma linha por missão, em ordem (a 1ª é o tutorial). */
+function desenharTrilha() {
+  const ms = missoes(true).sort((a, b) => a.ordem - b.ordem);
+  const SIT = { aberto: 'Aberto', rascunho: 'Rascunho', misto: 'Misto' };
+  $('trilha').innerHTML = ms.length ? `<div class="table-wrap"><table class="tabela-prof">
+    <thead><tr><th>#</th><th>Missão</th><th>Tema</th><th>Situação</th><th>Alunos</th><th></th></tr></thead>
+    <tbody>${ms.map((m) => `<tr>
+      <td><b>${m.ordem}</b></td>
+      <td><b>${esc(m.titulo)}</b><div class="pt">${m.versoes.map((v) => (v.degrau ? `<span class="estrelas">${estrelas(v.degrau)}</span> ` : 'tutorial · ') + v.travas + ' cadeados').join(' · ')}</div></td>
+      <td class="pt">${esc(m.tema)}</td>
+      <td><span class="situacao ${m.status === 'aberto' ? 'aberto' : ''}">${SIT[m.status]}</span></td>
+      <td>${m.concluiram} / ${m.jogaram} concluíram</td>
+      <td class="acoes">
+        <a class="btn" href="./resultados.html?caso=${encodeURIComponent(m.versoes[0].id)}">Resultados</a>
+        ${m.versoes.map((v) => `<a class="btn alt" href="./caso.html?caso=${encodeURIComponent(v.id)}" title="Testar${v.degrau ? ' o degrau ' + v.degrau : ' o tutorial'}">▶ ${v.degrau ? '★'.repeat(v.degrau) : 'Tutorial'}</a>`).join('')}
+        <button class="btn ${m.status === 'aberto' ? 'alt' : ''}" type="button" data-status="${esc(m.missao)}" data-para="${m.status === 'aberto' ? 'rascunho' : 'aberto'}">${m.status === 'aberto' ? 'Fechar' : 'Abrir'}</button>
+      </td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">A trilha ainda não foi carregada. Clique em "Carregar Trilha Base".</p>';
+  const aberta = ms.length && ms.every((m) => m.status === 'aberto');
+  $('trilha-abrir').hidden = !ms.length;
+  $('trilha-abrir').dataset.para = aberta ? 'rascunho' : 'aberto';
+  $('trilha-abrir').textContent = aberta ? 'Fechar a trilha inteira' : 'Abrir a trilha inteira';
+  $('trilha-abrir').className = 'btn' + (aberta ? ' alt' : '');
 }
 
 async function acao(botao, fn, idAviso) {
@@ -147,6 +171,13 @@ function mostrarAba(qual) {
       <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
     </div>
     <div class="panel caixa"><h2>CASOS</h2><div id="lista"><div class="carregando">LOADING…</div></div></div>
+    <div class="panel caixa"><h2>🎓 TRILHA BASE · DETECTIVE ACADEMY</h2>
+      <p>Reposição de aprendizagem, igual para o 6º ao 9º ano. <b>Não vale nota.</b> As missões abrem em sequência (a 1ª é o tutorial):
+        cada uma libera a seguinte. O degrau de cada aluno é o mesmo dos casos do ano: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★),
+        <b>sobe</b> com 80+ pontos em 2 missões seguidas e <b>desce</b> abaixo de 40.</p>
+      <p><button class="btn" type="button" id="trilha-carregar">Carregar Trilha Base</button> <button class="btn" type="button" id="trilha-abrir" hidden>Abrir a trilha inteira</button></p>
+      <p class="aviso-pagina" id="aviso-trilha" aria-live="polite"></p>
+      <div id="trilha"><div class="carregando">LOADING…</div></div></div>
     </div>`;
 
   montarQuestionarios($('aba-questionarios'));
@@ -192,7 +223,7 @@ function mostrarAba(qual) {
     acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Aluno tirado da lista.', false, 'aviso-alunos'); }, 'aviso-alunos');
   });
 
-  try { casos = await chamar('profListarCasos'); desenharLista(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {
+  try { casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {
     $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
     return;
   }
@@ -203,8 +234,26 @@ function mostrarAba(qual) {
     const r = await chamar('profImportarCasos', texto);
     casos = r.casos;
     desenharLista();
+    desenharTrilha();
     $('json').value = '';
     aviso(r.importados === 1 ? '✅ 1 caso importado (fica como rascunho até você abrir).' : `✅ ${r.importados} casos importados (ficam como rascunho até você abrir).`);
+  });
+
+  $('trilha-carregar').onclick = () => acao($('trilha-carregar'), async () => {
+    const r = await chamar('profCarregarTrilhaBase');
+    casos = r.casos;
+    desenharTrilha();
+    aviso('✅ Trilha Base carregada (9 missões). As novas ficam em Rascunho: clique em "Abrir a trilha inteira" para liberar aos alunos.', false, 'aviso-trilha');
+  }, 'aviso-trilha');
+  $('trilha-abrir').onclick = () => acao($('trilha-abrir'), async () => {
+    const para = $('trilha-abrir').dataset.para;
+    casos = await chamar('profStatusTrilha', para);
+    desenharTrilha();
+    aviso(para === 'aberto' ? '✅ Trilha Base aberta para todas as turmas.' : 'Trilha Base fechada (os alunos não a veem mais).', false, 'aviso-trilha');
+  }, 'aviso-trilha');
+  $('trilha').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-status]');
+    if (b) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharTrilha(); aviso('', false, 'aviso-trilha'); }, 'aviso-trilha');
   });
 
   $('lista').addEventListener('click', (e) => {

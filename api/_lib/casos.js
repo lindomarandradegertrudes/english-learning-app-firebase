@@ -21,6 +21,7 @@ import { nivelDoAluno, calcularNiveis } from './questionarios.js';
 import { ciclosDaTurma, cicloLibera, atualizarNotasDoAluno, prazoDoAluno, dentroDoPrazo, notaDoCiclo, hojeIso, reforcosDe, missoesDoAluno, atribuirReforcos } from './ciclos.js';
 import { perfilDoAluno } from './dificuldades.js';
 import { habilidadeDe } from './habilidades.js';
+import { CASOS_BASE } from './casos-base.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -120,6 +121,27 @@ async function degrauEPrimeiras(email, casos, jogadas) {
   return { degrau: degrauDoAluno(await nivelDoAluno(email), jogadas, comDegrau), primeiras };
 }
 
+/**
+ * Trilha Base do aluno (igual ao app atual): uma linha por missão aberta (série "todas"), em ordem, na versão do degrau dele;
+ * cada missão libera a seguinte (bloqueada = a anterior ainda não foi concluída). null = não há Trilha aberta.
+ */
+export function trilhaDoAluno(todos, primeiras, degrau) {
+  const base = agruparMissoes(todos.filter((c) => c.serie === SERIE_TODAS && c.status === 'aberto')).sort((a, b) => a.ordem - b.ordem);
+  if (!base.length) return null;
+  let anteriorFeita = true;
+  const missoes = base.map((m) => {
+    const v = versaoPara(m.versoes, primeiras, degrau);
+    const situacao = v.jogada ? v.jogada.status : '';
+    const it = {
+      id: v.caso.id, missao: m.missao, ordem: m.ordem, tema: m.tema, titulo: m.titulo, numero: v.caso.numero || '', degrau: Number(v.caso.degrau) || 0,
+      travas: v.caso.travas || 0, situacao, pontos: situacao === 'concluido' ? Number(v.jogada.pontos) || 0 : 0, bloqueada: !anteriorFeita,
+    };
+    anteriorFeita = !it.bloqueada && situacao === 'concluido';
+    return it;
+  });
+  return { degrau, missoes, feitas: missoes.filter((m) => m.situacao === 'concluido').length, total: missoes.length };
+}
+
 // ---------- Ações do aluno ----------
 
 /** O aluno vê os casos da série da turma dele e os de "todas" (Trilha Base). O professor vê tudo. */
@@ -170,7 +192,8 @@ export async function alunoListarCasos(eu) {
     return { id: ci.id, titulo: ci.titulo, prazo, vencido: hojeIso() > prazo, missoes: itens, nota: notaDoCiclo(itens) };
   });
   const noCiclo = new Set(ciclos.flatMap((ci) => ci.missoes.map((m) => m.missao)));
-  return { ...base, degrau, ciclos, casos: agruparMissoes(daSerie).filter((m) => !noCiclo.has(m.missao)).map((m) => {
+  // A Trilha Base aparece no bloco dela (em sequência), fora dos casos para treinar.
+  return { ...base, degrau, ciclos, trilha: trilhaDoAluno(todos, primeiras, degrau), casos: agruparMissoes(daSerie.filter((c) => c.serie !== SERIE_TODAS)).filter((m) => !noCiclo.has(m.missao)).map((m) => {
     const v = versaoPara(m.versoes, primeiras, degrau);
     return item(v.caso, v.jogada, contar(v.caso.id));
   }).sort(ordem) };
@@ -195,13 +218,23 @@ export async function alunoAbrirCaso(eu, id) {
   const peloCiclo = !rec && !eu.professor && daMinhaSerie(eu, caso.serie) && await cicloLibera(eu, caso.dados.missao || caso.id);
   if (!rec && !eu.professor && !peloCiclo && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
   if (!rec && !eu.professor) caso = await versaoDoAluno(eu, caso, todas, peloCiclo);
+  // Trilha Base: as missões abrem em sequência; o jogo mostra a barra "ACADEMY".
+  let trilha = null;
+  if (!rec && !eu.professor && caso.serie === SERIE_TODAS) {
+    const todos = await casosDaLista();
+    const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, todas);
+    const t = trilhaDoAluno(todos, primeiras, degrau);
+    const it = t && t.missoes.find((m) => m.missao === (caso.dados.missao || caso.id));
+    if (it && it.bloqueada) throw erro('Termine a missão anterior primeiro.');
+    if (t) trilha = { degrau: t.degrau, feitas: t.feitas, total: t.total };
+  }
   const minhas = todas.filter((j) => j.casoId === caso.id).sort((a, b) => b.numero - a.numero);
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
   return {
     caso: casoParaAluno_(caso), jogada: visaoJogada_(caso, j), professor: eu.professor, teste: false,
-    patente: patente_(caso.serie === SERIE_TODAS ? '6º' : caso.serie, concluidos),
-    trilha: null, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao || null : null, appUrl: rec && !eu.professor ? rec.appUrl || null : null,
+    patente: patente_(caso.serie === SERIE_TODAS ? eu.serie || '6º' : caso.serie, concluidos),
+    trilha, ciclo: null, estudo: rec ? rec.estudo : null, recuperacao: rec ? rec.recuperacao || null : null, appUrl: rec && !eu.professor ? rec.appUrl || null : null,
   };
 }
 
@@ -303,7 +336,7 @@ export async function profListarCasos(eu) {
   const js = jogadas.docs.map((d) => d.data()).filter((j) => !j.professor);
   return casos.map((c) => ({
     id: c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
-    missao: c.missao || c.id, degrau: Number(c.degrau) || 0,
+    missao: c.missao || c.id, degrau: Number(c.degrau) || 0, ordem: Number(c.ordem) || 0, tema: c.tema || '',
     jogaram: js.filter((j) => j.casoId === c.id).length,
     concluiram: js.filter((j) => j.casoId === c.id && j.status === 'concluido').length,
   })).sort((a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo) || a.degrau - b.degrau);
@@ -349,6 +382,23 @@ export async function profExcluirCaso(eu, id) {
   exigirProfessor(eu);
   await db().collection('casos').doc(String(id)).delete();
   MEMORIA.delete(String(id));
+  return profListarCasos(eu);
+}
+
+/** Carrega (ou atualiza) as 9 missões da Trilha Base. Novas ficam em Rascunho; as que já existiam mantêm a situação. */
+export async function profCarregarTrilhaBase(eu) {
+  return profImportarCasos(eu, JSON.stringify(CASOS_BASE));
+}
+
+/** Abre ou fecha a Trilha Base inteira (todas as missões e degraus). */
+export async function profStatusTrilha(eu, status) {
+  exigirProfessor(eu);
+  if (STATUS_CASO.indexOf(status) === -1) throw erro('Situação inválida.');
+  const base = (await casosDaLista()).filter((c) => c.serie === SERIE_TODAS);
+  if (!base.length) throw erro('A trilha ainda não foi carregada. Clique em "Carregar Trilha Base".');
+  const lote = db().batch();
+  base.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
+  await lote.commit();
   return profListarCasos(eu);
 }
 
@@ -441,6 +491,8 @@ export async function profResultadosCaso(eu, id, turma) {
   const primeirasPorAluno = {};
   primeirasSnap.docs.forEach((d) => { const j = d.data(); if (emails.has(j.email)) (primeirasPorAluno[j.email] = primeirasPorAluno[j.email] || []).push(j); });
   const temDegrau = versoes.some((v) => Number(v.dados.degrau));
+  // Missão da Trilha Base: quantas missões da trilha cada aluno já concluiu (contando a trilha inteira, aberta ou não).
+  const trilhaToda = caso.serie === SERIE_TODAS ? todosCasos.filter((c) => c.serie === SERIE_TODAS).map((c) => ({ ...c, status: 'aberto' })) : null;
 
   const estados = new Map(ids.map((x) => [x, []]));
   const linhas = alunos.map((a) => {
@@ -451,6 +503,10 @@ export async function profResultadosCaso(eu, id, turma) {
       treinos: js.filter((j) => Number(j.numero) > 1).length, final_texto: '', concluido_em: '',
       degrau: null, degrauAtual: temDegrau ? degrauDoAluno((niveis.niveis[a.email] || {}).nivel || '', primeirasPorAluno[a.email] || [], comDegrau) : null,
     };
+    if (trilhaToda) {
+      const t = trilhaDoAluno(trilhaToda, new Map((primeirasPorAluno[a.email] || []).map((j) => [j.casoId, j])), linha.degrauAtual || 1);
+      linha.trilha = t ? t.feitas : 0;
+    }
     if (!v) return linha;
     let estado;
     try { estado = JSON.parse(v.estadoJson); } catch (e) { return linha; }
@@ -474,7 +530,7 @@ export async function profResultadosCaso(eu, id, turma) {
   const concl = linhas.filter((l) => l.situacao === 'concluido');
   return {
     caso: { id: caso.id, titulo: caso.titulo, serie: caso.serie, mes: caso.mes, status: caso.status, missao: caso.dados.missao || '' },
-    turma, turmas, temDegrau,
+    turma, turmas, temDegrau, trilhaTotal: trilhaToda ? new Set(trilhaToda.map((c) => c.missao || c.id)).size : null,
     resumo: {
       alunos: linhas.length, jogaram: linhas.filter((l) => l.situacao !== 'nao').length, concluiram: concl.length,
       media: media1(concl.map((l) => l.pontos)), erros: media1(concl.map((l) => l.erros)), dicas: media1(concl.map((l) => l.dicas)),

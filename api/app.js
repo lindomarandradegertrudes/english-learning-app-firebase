@@ -34,6 +34,8 @@ const ACOES = {
   profExcluirCaso: casos.profExcluirCaso,
   profStatusMissao: casos.profStatusMissao,
   profExcluirMissao: casos.profExcluirMissao,
+  profCarregarTrilhaBase: casos.profCarregarTrilhaBase,
+  profStatusTrilha: casos.profStatusTrilha,
   profResultadosCaso: casos.profResultadosCaso,
   profZerarJogadas: casos.profZerarJogadas,
   profListarCiclos: ciclos.profListarCiclos,

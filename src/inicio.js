@@ -101,6 +101,21 @@ function blocoCiclos(cs, r) {
   }).join('');
 }
 
+/** Trilha Base (Detective Academy): missões em sequência; cada uma libera a seguinte. Treino, sem nota. */
+function blocoTrilha(t) {
+  if (!t) return '';
+  const pct = Math.round((100 * t.feitas) / Math.max(t.total, 1));
+  const rotulo = (m) => (m.missao === 'tutorial' ? 'MISSION 0' : 'MISSION ' + m.ordem);
+  return `<h2 class="serie-titulo"><span class="serie-num">🎓 Detective Academy</span> · Trilha Base <span class="pt">· treino, não vale nota</span></h2>
+    <div class="trilha-topo"><span>${t.feitas} de ${t.total} missões</span><span class="pt">seu degrau: ${estrelasDe(t.degrau).replace(' · ', '')}</span></div>
+    <div class="trilha-barra"><i style="width:${pct}%"></i></div>
+    <div class="missoes">${t.missoes.map((m) => (m.bloqueada
+    ? `<div class="panel missao bloqueada" aria-disabled="true"><span class="selo-missao">🔒 LOCKED</span><b>${esc(m.titulo)}</b>
+        <span class="info">${rotulo(m)} · ${esc(m.tema)} · termine a anterior</span></div>`
+    : `<a class="panel missao" href="./caso.html?caso=${encodeURIComponent(m.id)}">${selo(m)}<b>${esc(m.titulo)}</b>
+        <span class="info">${estrelasDe(m.degrau)}${rotulo(m)} · ${esc(m.tema)}</span></a>`)).join('')}</div>`;
+}
+
 /** "Meu reforço": treino de 4 cadeados das habilidades mais fracas, sem nota. */
 function cartaoReforco(m) {
   if (!m || (!m.disponivel && !m.atual)) return '';
@@ -114,7 +129,7 @@ function cartaoReforco(m) {
 function desenhar(r, qs, ts, dia, grupo, reforco) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
   else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
-  const ciclos = blocoCiclos(r.ciclos, r) + cartaoReforco(reforco);
+  const ciclos = blocoCiclos(r.ciclos, r) + cartaoReforco(reforco) + blocoTrilha(r.trilha);
   if (!r.casos.length && !ciclos) {
     $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
     return;
