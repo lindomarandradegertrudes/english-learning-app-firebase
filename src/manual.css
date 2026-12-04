@@ -1,0 +1,27 @@
+/* Manual do aluno (manual.html): mesmo visual do manual do app antigo, dentro do layout limpo das páginas. */
+.manual { font-size: 1rem; line-height: 1.6; }
+.manual h1.m-titulo { font-size: 1.6rem; margin: 0; }
+.manual .m-sub { color: var(--suave, #6c757d); margin: 2px 0 14px; }
+.manual h2 { font-size: 1.3rem; margin: 26px 0 8px; padding-top: 10px; border-top: 2px solid #e9ecef; }
+.manual h3 { font-size: 1.05rem; margin: 16px 0 4px; }
+.manual ul, .manual ol { padding-left: 22px; margin: 6px 0; }
+.manual li { margin: 3px 0; }
+.manual code { background: #f1f3f5; border-radius: 4px; padding: 1px 5px; font-size: .9em; }
+.manual .m-sumario { background: #f8f9fa; border-radius: 10px; padding: 10px 18px; }
+.manual .m-sumario h2 { border: 0; margin: 4px 0; padding: 0; font-size: 1.1rem; }
+.manual .m-sumario ol { columns: 2; column-gap: 28px; margin: 4px 0; }
+.manual .m-sumario a { color: #3b5bdb; text-decoration: none; }
+.manual .m-fig { margin: 12px 0 16px; }
+.manual .m-fig img { display: block; max-width: 100%; height: auto; border: 1px solid #dee2e6; border-radius: 10px; }
+.manual .m-fig figcaption { font-size: .85rem; color: #6c757d; margin-top: 4px; }
+.manual .m-tabela { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: .93rem; }
+.manual .m-tabela th, .manual .m-tabela td { border: 1px solid #dee2e6; padding: 5px 9px; text-align: left; vertical-align: top; }
+.manual .m-tabela th { background: #f1f3f5; }
+.manual .m-aviso { background: #fff4e6; border-left: 4px solid #f08c00; padding: 8px 12px; border-radius: 6px; }
+.manual .m-dica { background: #e7f5ff; border-left: 4px solid #1c7ed6; padding: 8px 12px; border-radius: 6px; }
+.manual .m-pequeno { font-size: .85rem; color: #6c757d; }
+.manual .m-icones { list-style: none; padding-left: 4px; columns: 2; }
+.manual .m-faq dt { font-weight: 700; margin-top: 10px; }
+.manual .m-faq dd { margin: 2px 0 0 0; }
+.manual .m-topo { text-align: right; font-size: .85rem; margin: 4px 0 0; }
+@media (max-width: 560px) { .manual .m-sumario ol, .manual .m-icones { columns: 1; } }

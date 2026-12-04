@@ -128,7 +128,7 @@ function cartaoReforco(m) {
 
 function desenhar(r, qs, ts, dia, grupo, reforco) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
-  else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
+  else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') }, ' · <a href="./manual.html">❓ Como funciona</a>');
   const ciclos = blocoCiclos(r.ciclos, r) + cartaoReforco(reforco) + blocoTrilha(r.trilha);
   if (!r.casos.length && !ciclos) {
     $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
