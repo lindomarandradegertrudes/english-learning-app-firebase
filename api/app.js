@@ -15,6 +15,7 @@ import * as rec from './_lib/recuperacoes.js';
 import { carregarExtras } from './_lib/habilidades.js';
 import * as fichas from './_lib/fichas.js';
 import * as treinosRec from './_lib/treinos-rec.js';
+import * as relatorios from './_lib/relatorios.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -107,6 +108,10 @@ const ACOES = {
   profExcluirExercicio: fichas.profExcluirExercicio,
   alunoMarcarFichasLidas: fichas.alunoMarcarFichasLidas,
   alunoRecuperacaoProximo: treinosRec.alunoRecuperacaoProximo,
+  profRelatorioGeral: relatorios.profRelatorioGeral,
+  profEvolucaoAluno: relatorios.profEvolucaoAluno,
+  profRelatorioRecuperacoes: relatorios.profRelatorioRecuperacoes,
+  profDadosPlanilha: relatorios.profDadosPlanilha,
 };
 
 export default async function handler(req, res) {
