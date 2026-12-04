@@ -220,6 +220,10 @@ function mostrarAba(qual, so) {
     <div id="virada-area"></div>
     </div>
     <div id="aba-jogos" hidden>
+    <div class="panel caixa so-prof"><h2>📦 Casos prontos do ano</h2>
+      <p class="linha-turma"><button class="btn" type="button" id="carregar-ano">Carregar casos do ano</button>
+        <span class="pt" style="flex:1;min-width:240px">Os casos prontos do app antigo (6º ao 9º, março a novembro, ★/★★/★★★) e os exercícios curtos do Meu reforço. Os novos entram em Rascunho; os que já existem mantêm a situação. A lista fica no quadro "Jogos (casos)", mais abaixo.</span></p>
+      <p class="aviso-pagina" id="aviso-ano" aria-live="polite"></p></div>
     <div id="ciclos-area"></div>
     <div id="gerador-area"></div>
     <div class="panel caixa">
@@ -229,7 +233,8 @@ function mostrarAba(qual, so) {
       <p><button class="btn" type="button" id="importar">Importar</button></p>
       <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
     </div>
-    <div class="panel caixa"><h2>Jogos (casos)</h2><div id="lista"><div class="carregando">Carregando…</div></div></div>
+    <div class="panel caixa"><h2>Jogos (casos)</h2>
+      <div id="lista"><div class="carregando">Carregando…</div></div></div>
     <div class="panel caixa"><h2>🎓 Trilha Base · Detective Academy</h2>
       <p>Reposição de aprendizagem, igual para o 6º ao 9º ano. <b>Não vale nota.</b> As missões abrem em sequência (a 1ª é o tutorial):
         cada uma libera a seguinte. O degrau de cada aluno é o mesmo dos casos do ano: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★),
@@ -330,6 +335,13 @@ function mostrarAba(qual, so) {
     aviso(r.importados === 1 ? '✅ 1 caso importado (fica como rascunho até você abrir).' : `✅ ${r.importados} casos importados (ficam como rascunho até você abrir).`);
   });
 
+  $('carregar-ano').onclick = () => acao($('carregar-ano'), async () => {
+    aviso('Carregando os casos do ano… pode levar alguns segundos.', false, 'aviso-ano');
+    const r = await chamar('profCarregarCasosAno');
+    casos = r.casos;
+    desenharLista();
+    aviso(`✅ ${r.missoes} casos do ano carregados (${r.importados} versões) e ${r.exercicios} exercícios curtos no banco das habilidades. Os novos ficam em Rascunho: teste com ▶ e clique em Abrir.`, false, 'aviso-ano');
+  }, 'aviso-ano');
   $('trilha-carregar').onclick = () => acao($('trilha-carregar'), async () => {
     const r = await chamar('profCarregarTrilhaBase');
     casos = r.casos;

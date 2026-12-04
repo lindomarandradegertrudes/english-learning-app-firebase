@@ -15,6 +15,7 @@ import * as rec from './_lib/recuperacoes.js';
 import { carregarExtras } from './_lib/habilidades.js';
 import * as fichas from './_lib/fichas.js';
 import * as gerador from './_lib/gerador.js';
+import { profCarregarCasosAno } from './_lib/casos-ano.js';
 import * as treinosRec from './_lib/treinos-rec.js';
 import * as relatorios from './_lib/relatorios.js';
 import * as ciclos from './_lib/ciclos.js';
@@ -91,6 +92,7 @@ const ACOES = {
   alunoNovaJogada: casos.alunoNovaJogada,
   profListarCasos: casos.profListarCasos,
   profImportarCasos: casos.profImportarCasos,
+  profCarregarCasosAno,
   profStatusCaso: casos.profStatusCaso,
   profExcluirCaso: casos.profExcluirCaso,
   profStatusMissao: casos.profStatusMissao,

@@ -396,7 +396,7 @@ export function converterAba(nome, cabecalho, linhas, ctx) {
 }
 
 /** Exercícios avulsos do app antigo (casos ocultos) → exercícios do app novo (um por cadeado). */
-function exerciciosDoAvulso(casoId, serie, status, d, ctx) {
+export function exerciciosDoAvulso(casoId, serie, status, d, ctx) {
   return (d.travas || []).map((t, i) => {
     const e = (t.etiquetas || [])[0] || {};
     const hab = d.materialHab || ((ctx.habilidadeDe || habilidadeDe)(serie, e.foco, e.codigo) || {}).id;
