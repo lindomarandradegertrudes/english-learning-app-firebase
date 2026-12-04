@@ -1,6 +1,7 @@
 /** Partes comuns das páginas de lista: login, cabeçalho com a conta e utilidades. */
 import './caso.css';
 import './paginas.css';
+import './limpo.css';
 import { entrar, sair, usuarioAtual } from './firebase.js';
 import './servidor.js';
 

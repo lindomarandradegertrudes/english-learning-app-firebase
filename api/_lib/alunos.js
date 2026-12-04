@@ -1,8 +1,10 @@
 /**
- * Turmas e alunos. O professor cola a lista (nome, e-mail e turma, em qualquer ordem); só quem está nela entra no app.
+ * Turmas e alunos. O professor cola a lista (nome, e-mail e turma, em qualquer ordem), e o aluno da escola
+ * também pode se cadastrar sozinho pelo link do app (nome + turma), como no app antigo, enquanto o cadastro estiver aberto.
  *
  * Coleção (só o servidor lê e grava):
- *   alunos/{email}  { email, nome, turma, serie, criadoEm, atualizadoEm }
+ *   alunos/{email}  { email, nome, turma, serie, criadoEm, atualizadoEm, porLink? }
+ *   config/geral.cadastroFechado = true quando o professor fecha o cadastro pelo link (começa aberto)
  * A turma é "6ºA", "7ºB"...; a série ("6º") vem da turma e decide quais casos o aluno vê.
  */
 import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
@@ -74,12 +76,18 @@ async function lista() {
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
 }
 
-/** Lista com a média e o nível de cada aluno (questionários) e as faixas dos níveis. */
+async function cadastroAberto() {
+  const s = await db().collection('config').doc('geral').get();
+  return !(s.exists && s.data().cadastroFechado === true);
+}
+
+/** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
-  const [alunos, n] = await Promise.all([lista(), calcularNiveis()]);
+  const [alunos, n, aberto] = await Promise.all([lista(), calcularNiveis(), cadastroAberto()]);
   return {
     faixas: n.faixas,
+    cadastroAberto: aberto,
     alunos: alunos.map((a) => ({ ...a, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) })),
   };
 }
@@ -113,4 +121,49 @@ export async function profExcluirAluno(eu, email) {
   await db().collection('alunos').doc(email).delete();
   esquecerAlunos();
   return profListarAlunos(eu);
+}
+
+// ---------- Cadastro pelo link (como no app antigo) ----------
+
+/** Turmas que o aluno pode escolher: as que já têm alunos (cópia de 60 s). */
+let turmasCache = null;
+async function turmasExistentes() {
+  if (turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
+  const s = await db().collection('alunos').select('turma').get();
+  const turmas = [...new Set(s.docs.map((d) => formatarTurma(d.get('turma'))).filter(Boolean))].sort();
+  turmasCache = { turmas, ate: Date.now() + 60000 };
+  return turmas;
+}
+
+export async function profCadastroAberto(eu, aberto) {
+  exigirProfessor(eu);
+  await db().collection('config').doc('geral').set({ cadastroFechado: !aberto }, { merge: true });
+  return { cadastroAberto: !!aberto };
+}
+
+/** 1º acesso do aluno: o cadastro está aberto? quais turmas? (o nome vem da conta Google, para sugerir) */
+export async function alunoCadastroInfo(eu) {
+  if (eu.professor) throw erro('Você é professor: use o painel.');
+  if (eu.cadastrado) return { cadastrado: true };
+  const [aberto, turmas] = await Promise.all([cadastroAberto(), turmasExistentes()]);
+  return { cadastrado: false, aberto, turmas: aberto ? turmas : [], nome: formatarNome(eu.nome) };
+}
+
+export async function alunoCadastrar(eu, nome, turma) {
+  if (eu.professor) throw erro('Você é professor: use o painel.');
+  if (eu.cadastrado) throw erro('Você já está cadastrado. Recarregue a página.');
+  if (!(await cadastroAberto())) throw erro('O cadastro está fechado. Fale com o professor.');
+  nome = formatarNome(nome);
+  if (nome.split(' ').length < 2 || nome.length < 5) throw erro('Informe nome e sobrenome.');
+  if (nome.length > 80 || /[<>@\d]/.test(nome)) throw erro('Escreva só o seu nome completo.');
+  turma = formatarTurma(turma);
+  if (!turma || !(await turmasExistentes()).includes(turma)) throw erro('Turma inválida.');
+  const agora = new Date();
+  try {
+    await db().collection('alunos').doc(eu.email).create({ email: eu.email, nome, turma, serie: turma.slice(0, 2), criadoEm: agora, atualizadoEm: agora, porLink: true });
+  } catch (e) {
+    if (e && (e.code === 6 || /already exists/i.test(e.message || ''))) throw erro('Você já está cadastrado. Recarregue a página.');
+    throw e;
+  }
+  return { nome, turma };
 }

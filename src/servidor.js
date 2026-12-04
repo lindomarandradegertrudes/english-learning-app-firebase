@@ -23,7 +23,7 @@ async function umaVez(acao, args) {
   let j = null;
   try { j = await r.json(); } catch (e) { /* resposta sem JSON: servidor fora do ar */ }
   if (!j) throw Object.assign(new Error(SEM_CONEXAO), { rede: true });
-  if (!j.ok) throw new Error(j.erro || 'Erro no servidor.');
+  if (!j.ok) throw Object.assign(new Error(j.erro || 'Erro no servidor.'), j.codigo ? { codigo: j.codigo } : {});
   return j.r;
 }
 

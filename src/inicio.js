@@ -144,7 +144,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('#btn-reforco');
   if (!b) return;
   b.disabled = true;
-  b.textContent = 'LOADING…';
+  b.textContent = 'Loading…';
   chamar('alunoNovoReforco').then((r) => {
     const a = document.createElement('a');
     a.className = 'btn';
@@ -160,16 +160,54 @@ document.addEventListener('click', (e) => {
   });
 });
 
+/** 1º acesso pelo link (como no app antigo): o aluno informa o nome completo e a turma; o e-mail da escola vem da conta. */
+async function cadastro() {
+  let info;
+  try { info = await chamar('alunoCadastroInfo'); } catch (e) {
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
+    return;
+  }
+  if (info.cadastrado) { location.reload(); return; }
+  if (!info.aberto || !info.turmas.length) {
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>Hello! 👋</h2><p>O cadastro de novos alunos está fechado no momento. Fale com o seu professor.</p></div>`;
+    return;
+  }
+  $('conteudo').innerHTML = `<form class="panel caixa cadastro" id="form-cadastro"><h2>Welcome! 👋</h2>
+    <p class="pt">Este é o seu primeiro acesso. Informe seu nome completo e sua turma.</p>
+    <p><label for="cad-nome"><b>Nome completo</b></label><br><input class="filtro largo" id="cad-nome" autocomplete="name" required value="${esc(info.nome)}"></p>
+    <p><label for="cad-turma"><b>Turma</b></label><br><select class="filtro" id="cad-turma" required><option value="">— escolha —</option>${info.turmas.map((t) => `<option>${esc(t)}</option>`).join('')}</select></p>
+    <p><button class="btn" type="submit" id="cad-ok">Continuar</button></p>
+    <p class="aviso-pagina erro" id="cad-aviso" aria-live="polite"></p></form>`;
+  $('form-cadastro').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const nome = $('cad-nome').value.trim().replace(/\s+/g, ' ');
+    const turma = $('cad-turma').value;
+    if (!turma) { $('cad-aviso').textContent = 'Escolha a sua turma.'; return; }
+    if (!confirm(`Confirme os seus dados:
+
+Nome: ${nome}
+Turma: ${turma}
+
+Está certo?`)) return;
+    $('cad-ok').disabled = true;
+    try { await chamar('alunoCadastrar', nome, turma); location.reload(); } catch (e) {
+      $('cad-ok').disabled = false;
+      $('cad-aviso').textContent = e.message;
+    }
+  };
+}
+
 (async () => {
   const u = await exigirLogin();
   const volta = destinoVolta();
   if (volta) { location.replace(volta); return; }
   mostrarConta(u);
-  $('conteudo').innerHTML = '<div class="carregando">LOADING…</div>';
+  $('conteudo').innerHTML = '<div class="carregando">Loading…</div>';
   try {
     const [r, qs, ts, dia, grupo, reforco] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null), chamar('alunoMeuReforco').catch(() => null)]);
     desenhar(r, qs, ts, dia, grupo, reforco);
   } catch (e) {
+    if (e.codigo === 'semCadastro') { cadastro(); return; }
     $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><button class="btn alt" type="button" onclick="location.reload()">TENTAR DE NOVO</button></p></div>`;
   }
 })();

@@ -32,7 +32,7 @@ function desenhar() {
   document.title = `Resultados · ${d.caso.titulo}`;
   const semTurma = !d.turmas.length;
   $('conteudo').innerHTML = `
-    <p><a class="btn alt" href="./professor.html">← CASOS</a></p>
+    <p><a class="btn alt" href="./professor.html#jogos">← Jogos</a></p>
     <div class="panel caixa">
       <h2>${esc(d.caso.titulo)}</h2>
       <p>${esc(d.caso.serie === 'todas' ? 'Todas as séries' : d.caso.serie + ' ano')} · ${esc(d.caso.mes)} · ${d.caso.status === 'aberto' ? '<b class="situacao aberto">Aberto</b>' : '<b class="situacao">Rascunho</b>'}</p>
@@ -50,18 +50,18 @@ function desenhar() {
       <div class="aviso-pagina" id="aviso" aria-live="polite"></div>
     </div>
     ${semTurma ? '' : `
-    <div class="panel caixa"><h2>CADEADOS</h2>
+    <div class="panel caixa"><h2>Cadeados</h2>
       <p>Acerto médio de quem abriu cada cadeado (pontos ganhos ÷ valor). Os 2 piores abaixo de 70% aparecem como <b>retomar em aula</b>.${d.versoes.length > 1 ? ' Cada degrau tem os seus cadeados.' : ''}</p>
       ${d.versoes.map((v) => `${d.versoes.length > 1 ? `<h3 class="degrau-titulo"><span class="estrelas">${estrelas(v.degrau)}</span> Degrau ${v.degrau} · ${v.jogaram} ${v.jogaram === 1 ? 'aluno jogou' : 'alunos jogaram'}${v.status === 'aberto' ? '' : ' · <i>rascunho</i>'}</h3>` : ''}
       <div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>#</th><th>Cadeado</th><th>Chegaram</th><th>Abriram</th><th>Acerto</th><th>Erros</th><th>Dicas</th><th>Revelados</th></tr></thead>
         <tbody>${v.cadeados.map((c) => `<tr class="${c.retomar ? 'retomar' : ''}">
           <td>${c.n}</td>
-          <td><b>${esc(c.titulo)}</b>${c.retomar ? ' <span class="selo-missao andando">RETOMAR EM AULA</span>' : ''}<div class="pt">${esc([c.tipo].concat(c.etiquetas).filter(Boolean).join(' · '))}</div></td>
+          <td><b>${esc(c.titulo)}</b>${c.retomar ? ' <span class="selo-missao andando">Retomar em aula</span>' : ''}<div class="pt">${esc([c.tipo].concat(c.etiquetas).filter(Boolean).join(' · '))}</div></td>
           <td>${c.chegaram}</td><td>${c.abertas}</td><td><b>${num(c.acerto, '%')}</b></td><td>${c.erros}</td><td>${c.dicas}</td><td>${c.revelados}</td></tr>`).join('')}</tbody>
       </table></div>`).join('')}</div>
 
-    <div class="panel caixa"><h2>ALUNOS · <span class="serie-num">${esc(d.turma)}</span></h2>
+    <div class="panel caixa"><h2>Alunos · <span class="serie-num">${esc(d.turma)}</span></h2>
       <p>Vale a 1ª jogada de cada aluno; as outras contam como treino. <b>Zerar</b> apaga as jogadas do aluno neste caso${d.versoes.length > 1 ? ' (em todos os degraus)' : ''} e ele recomeça valendo.${d.temDegrau ? ' <b>Degrau atual</b>: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★), sobe com 80+ em 2 casos seguidos e desce com menos de 40.' : ''}${d.trilhaTotal ? ' <b>Trilha</b> = missões da Trilha Base que o aluno já concluiu.' : ''}</p>
       ${d.linhas.length ? `<div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>Aluno</th>${d.temDegrau ? '<th>Degrau atual</th><th>Jogou</th>' : ''}${d.trilhaTotal ? '<th>Trilha</th>' : ''}<th>Situação</th><th>Pontos</th><th>Cadeados</th><th>Erros</th><th>Dicas</th><th>Treinos</th><th>Concluiu em</th><th></th></tr></thead>
@@ -78,7 +78,7 @@ function desenhar() {
       </table></div>` : '<p class="vazio">Nenhum aluno nesta turma.</p>'}
     </div>
 
-    <div class="panel caixa"><h2>FRASES FINAIS</h2>
+    <div class="panel caixa"><h2>Frases finais</h2>
       ${d.linhas.some((l) => l.final_texto) ? `<ul class="frases">${d.linhas.filter((l) => l.final_texto).map((l) => `<li><b>${esc(l.nome)}:</b> ${esc(l.final_texto)}</li>`).join('')}</ul>`
         : '<p class="vazio">Nenhuma frase final ainda.</p>'}
     </div>`}`;
@@ -114,9 +114,9 @@ function exportar() {
 (async () => {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./professor.html">Painel</a>');
-  if (!casoId) { $('conteudo').innerHTML = '<div class="panel caixa"><h2>OOPS!</h2><p>Caso não informado.</p></div>'; return; }
+  if (!casoId) { $('conteudo').innerHTML = '<div class="panel caixa"><h2>Ops!</h2><p>Caso não informado.</p></div>'; return; }
   try { await carregar(params.get('turma')); } catch (e) {
-    $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html">← CASOS</a></p></div>`;
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>Ops!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html#jogos">← Jogos</a></p></div>`;
     return;
   }
 

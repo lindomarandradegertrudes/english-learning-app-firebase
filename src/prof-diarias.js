@@ -210,7 +210,7 @@ async function baixarExcel(botao) {
 export function montarDiarias(el) {
   raiz = el;
   raiz.innerHTML = `
-    <div class="panel caixa"><h2>ENTREGAS DIÁRIAS</h2>
+    <div class="panel caixa"><h2>Entregas diárias</h2>
       <p class="linha-turma"><label>Turma <select class="filtro" id="dia-turma"></select></label>
         <label>Período <select class="filtro" id="dia-periodo"></select></label></p>
       <p class="linha-turma" id="dia-situacao"></p>
@@ -223,9 +223,9 @@ export function montarDiarias(el) {
       </div>
       <div class="aviso-pagina" id="aviso-diarias" aria-live="polite"></div>
       <p class="pt">Salvamento: <span id="dia-salvo">—</span></p>
-      <div id="grade-diarias"><div class="carregando">LOADING…</div></div>
+      <div id="grade-diarias"><div class="carregando">Carregando…</div></div>
     </div>
-    <div class="panel caixa"><h2>PERÍODOS DO BÔNUS</h2>
+    <div class="panel caixa"><h2>Períodos do bônus</h2>
       <p>Cada período (trimestre, mês…) tem seu próprio bônus. As datas não podem se sobrepor. <b>Fechar</b> o período trava as marcações.</p>
       <div id="lista-periodos"></div>
       <div class="linha-turma">
@@ -237,7 +237,7 @@ export function montarDiarias(el) {
       </div>
       <div class="aviso-pagina" id="aviso-periodos" aria-live="polite"></div>
     </div>
-    <div class="panel caixa"><h2>FAIXAS DO BÔNUS</h2>
+    <div class="panel caixa"><h2>Faixas do bônus</h2>
       <p>Percentual mínimo de entregas para cada cor (dispensados e pendentes não contam). Abaixo do Laranja é Vermelho (+0). O bônus não muda o nível nem os grupos.</p>
       <p class="linha-turma">
         <label>🟢 Verde (+1,0) <input class="filtro num" type="number" id="fx-verde" min="1" max="100"></label>

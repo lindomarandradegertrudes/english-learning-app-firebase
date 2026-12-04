@@ -1,5 +1,5 @@
 /**
- * Abas Questionários e TDAs do painel (a mesma tela, com textos e botões de cada tipo):
+ * Aba Questionários do painel: questionários e TDAs juntos (como no app antigo), com textos e botões de cada tipo:
  * importar, pedir questões ao claude.ai (só questionários), abrir por turma com tempo, encerrar, resultados/correção.
  */
 import { $, esc } from './comum.js';
@@ -41,7 +41,7 @@ function linhaAbrir(q) {
     <p><b>Abrir "${esc(q.titulo)}"</b> para as turmas marcadas, por um tempo a partir de agora. ${ehTda ? 'Quando o tempo acaba, o trabalho do aluno fica salvo (não enviado) para continuar na próxima aula.' : 'Quando o tempo acaba, o que o aluno marcou é enviado sozinho.'}</p>
     <p class="linha-turma">${q.turmas.map((t) => `<label class="marca"><input type="checkbox" data-turma-abrir="${esc(t.turma)}" ${t.aberta ? '' : 'checked'}> ${esc(t.turma)}</label>`).join('')}
       <label>Tempo <input class="filtro num" type="number" id="${p}minutos" min="1" max="600" value="${q.tempo || 60}"> min</label></p>
-    <p class="linha-turma"><button class="btn" type="button" data-confirmar-abrir="${esc(q.id)}">ABRIR AGORA</button>
+    <p class="linha-turma"><button class="btn" type="button" data-confirmar-abrir="${esc(q.id)}">Abrir agora</button>
       <button class="btn alt" type="button" data-liberar="${esc(q.id)}" title="Fica aberto para todas as turmas da série até você encerrar">Liberar sem tempo</button>
       <button class="btn alt" type="button" data-cancelar-abrir>Cancelar</button></p>
   </td></tr>`;
@@ -97,11 +97,12 @@ function pedidoIa() {
 
 function montar(el) {
   el.innerHTML = `
-    <div class="panel caixa">
-      <h2>IMPORTAR ${ehTda ? 'TDAs' : 'QUESTIONÁRIOS'}</h2>
-      <p>Cole o JSON (o mesmo formato do app atual e do planejamento). Questionários e TDAs podem vir juntos: cada um vai para a sua aba e entra como <b>rascunho</b>.${ehTda ? ' Do planejamento, só a TDA final de cada série/mês entra. TDA com "modo": "grupo" entra em grupo (dá para trocar no botão enquanto ninguém começou).' : ''}</p>
+    <div class="panel caixa" id="${p}painel-importar"${ehTda ? ' hidden' : ''}>
+      <h2>Importar questionários e TDAs</h2>
+      <p>Cole o JSON (o mesmo formato do app atual e do planejamento). Questionários e TDAs podem vir juntos: cada um vai para a sua lista e entra como <b>rascunho</b>.
+        Do planejamento, só a TDA final de cada série/mês entra. TDA com "modo": "grupo" entra em grupo (dá para trocar no botão enquanto ninguém começou).</p>
       <textarea class="json" id="${p}json" spellcheck="false" placeholder='${ehTda ? '{ "serie": "7º", "mes": "2027-03", "tdas": [ { "titulo": "...", "situacao": "...", "produto": "...", "rubrica": [ ... ] } ] }' : '{ "tipo": "mensal", "serie": "7º", "mes": "2027-03", "titulo": "...", "questoes": [ ... ] }'}'></textarea>
-      <p><button class="btn" type="button" id="${p}importar">IMPORTAR</button></p>
+      <p><button class="btn" type="button" id="${p}importar">Importar</button></p>
       ${ehTda ? '' : `<details class="ia"><summary><b>Pedir questões ao claude.ai</b> (copiar e colar, sem custo)</summary>
         <p class="linha-turma">
           <label>Tipo <select id="ia-tipo" class="filtro"><option value="mensal">Mensal</option><option value="diagnostico">Diagnóstico</option></select></label>
@@ -114,9 +115,9 @@ function montar(el) {
       </details>`}
       <div class="aviso-pagina" id="${p}aviso" aria-live="polite"></div>
     </div>
-    <div class="panel caixa"><h2>${ehTda ? 'TDAs' : 'QUESTIONÁRIOS'}</h2>
+    <div class="panel caixa" id="${p}painel-lista"><h2>${ehTda ? 'TDAs' : 'Questionários'}</h2>
       <p>Clique numa turma aberta (com o horário) para encerrar só ela. <b>Encerrar</b> fecha para todas.</p>
-      <div id="${p}lista"><div class="carregando">LOADING…</div></div></div>`;
+      <div id="${p}lista"><div class="carregando">Carregando…</div></div></div>`;
 
   $(p + 'importar').onclick = () => acao($(p + 'importar'), async () => {
     const texto = $(p + 'json').value.trim();
@@ -150,7 +151,7 @@ function montar(el) {
       return;
     }
     if (b.dataset.modo) {
-      acao(b, async () => { lista = await chamar('profModoTda', b.dataset.modo, b.dataset.para); desenhar(); aviso(b.dataset.para === 'grupo' ? '👥 TDA em grupo: cada grupo escreve um texto (usa os grupos da aba GRUPOS).' : '👤 TDA individual.'); });
+      acao(b, async () => { lista = await chamar('profModoTda', b.dataset.modo, b.dataset.para); desenhar(); aviso(b.dataset.para === 'grupo' ? '👥 TDA em grupo: cada grupo escreve um texto (usa os grupos da aba Grupos).' : '👤 TDA individual.'); });
       return;
     }
     if (b.dataset.liberar) {
@@ -197,7 +198,28 @@ return { montar, abrir, receber };
 
 ABAS.quest = criarAba('quest');
 ABAS.tda = criarAba('tda');
-export const montarQuestionarios = (el) => ABAS.quest.montar(el);
-export const abrirQuestionarios = () => ABAS.quest.abrir();
-export const montarTdas = (el) => ABAS.tda.montar(el);
-export const abrirTdas = () => ABAS.tda.abrir();
+
+/** Aba Questionários (como no app antigo): questionários e TDAs juntos, com um filtro. */
+let filtro = 'todos';
+
+function aplicarFiltro() {
+  $('q-painel-lista').hidden = filtro === 'tdas';
+  $('t-painel-lista').hidden = filtro === 'quest';
+  if (filtro !== 'tdas') ABAS.quest.abrir();
+  if (filtro !== 'quest') ABAS.tda.abrir();
+}
+
+export function montarQuestionarios(el) {
+  el.innerHTML = `<div class="panel caixa filtro-quest"><label>Mostrar <select class="filtro" id="filtro-quest">
+      <option value="todos">TDAs e questionários</option><option value="quest">Só questionários</option><option value="tdas">Só TDAs</option></select></label></div>
+    <div id="area-quest"></div><div id="area-tdas"></div>`;
+  ABAS.quest.montar($('area-quest'));
+  ABAS.tda.montar($('area-tdas'));
+  $('filtro-quest').onchange = () => { filtro = $('filtro-quest').value; aplicarFiltro(); };
+}
+
+/** Ao abrir a aba; "so" escolhe o filtro (ex.: 'tdas' quando o endereço é #tdas). */
+export function abrirQuestionarios(so) {
+  if (so) { filtro = so; $('filtro-quest').value = so; }
+  aplicarFiltro();
+}

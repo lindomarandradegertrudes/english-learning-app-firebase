@@ -1,16 +1,18 @@
 /**
- * Aba RELATÓRIOS › jogos (5e-2), igual ao app atual (ProfRelJogos.html): turma por caso, evolução do aluno nos jogos,
+ * Aba RELATÓRIOS DE JOGOS (5e-2), igual ao app atual (ProfRelJogos.html): turma por caso, evolução do aluno nos jogos,
  * resumo para a coordenação por trimestre (com as datas editáveis) e a planilha dos jogos em Excel
  * (abas Jogadas, Cadeados, Ciclos e Habilidades). Só conta a 1ª jogada de cada aluno (a que vale).
  */
-import { esc } from './comum.js';
+import { $, esc } from './comum.js';
+import { imprimirVista } from './prof-relatorios.js';
 import { chamar } from './servidor.js';
 import { baixarAbasDoServidor } from './xlsx.js';
 
-export const VISTAS_JOGOS = [['jcaso', '🎮 Turma por caso'], ['jaluno', '🎮 Evolução nos jogos'], ['jcoord', '🎮 Coordenação (trimestre)']];
+const VISTAS_JOGOS = [['jcaso', 'Turma por caso'], ['jaluno', 'Evolução nos jogos'], ['jcoord', 'Coordenação (trimestre)']];
+let vistaJogos = 'jcaso';
 const SIT = { nao: 'Não jogou', andamento: 'Em andamento', concluido: 'Concluído' };
 const TEND = { melhorou: '▲ melhorou', piorou: '▼ piorou', estavel: '= estável', poucos: 'poucos dados' };
-const LOADING = '<div class="carregando">LOADING…</div>';
+const LOADING = '<div class="carregando">Carregando…</div>';
 
 const rj = { cache: new Map(), pend: new Set(), turmaCaso: '', missao: '', turmaAluno: '', email: '', tri: null, datas: false, redesenhar: () => {} };
 
@@ -27,7 +29,7 @@ function pedir(chave, fn) {
 }
 
 /** Ao abrir a aba: os números mudam com as jogadas, então lê tudo de novo. */
-export function limparJogos() { rj.cache.clear(); }
+function limparJogos() { rj.cache.clear(); }
 
 const estrelas = (d) => (d ? `<span class="rj-estrela">${'★'.repeat(d)}</span>` : '–');
 function pts(p, sufixo) {
@@ -192,7 +194,7 @@ function vistaCoord(o) {
 // ---------- Ligação com a aba ----------
 
 /** HTML da vista de jogos (os dados chegam depois e a aba é redesenhada). */
-export function htmlJogos(vista, redesenhar) {
+function htmlJogos(vista, redesenhar) {
   rj.redesenhar = redesenhar;
   try {
     const o = pedir('opcoes', () => chamar('profRelJogosOpcoes'));
@@ -202,14 +204,14 @@ export function htmlJogos(vista, redesenhar) {
 }
 
 /** Subtítulo para a impressão. */
-export function subtituloJogos(vista) {
+function subtituloJogos(vista) {
   if (vista === 'jcaso') return rj.turmaCaso;
   if (vista === 'jaluno') { const d = (rj.cache.get('aluno|' + rj.email) || {}).v; return d ? d.nome : ''; }
   const o = (rj.cache.get('opcoes') || {}).v;
   return o && rj.tri != null ? o.trimestres[rj.tri].nome : '';
 }
 
-export function mudouJogos(ev) {
+function mudouJogos(ev) {
   const id = ev.target.id;
   if (id === 'rj-caso-turma') { rj.turmaCaso = ev.target.value; rj.missao = ''; }
   else if (id === 'rj-caso-missao') rj.missao = ev.target.value;
@@ -220,7 +222,7 @@ export function mudouJogos(ev) {
   return true;
 }
 
-export async function cliqueJogos(ev, aviso) {
+async function cliqueJogos(ev, aviso) {
   const b = ev.target.closest('button');
   if (!b) return false;
   if (b.dataset.rjTri != null) { rj.tri = Number(b.dataset.rjTri); rj.redesenhar(); return true; }
@@ -243,7 +245,7 @@ export async function cliqueJogos(ev, aviso) {
 }
 
 /** Baixa a planilha dos jogos (abas Jogadas, Cadeados, Ciclos e Habilidades). */
-export async function exportarJogos(b, aviso) {
+async function exportarJogos(b, aviso) {
   b.disabled = true;
   aviso('Montando a planilha dos jogos…');
   try {
@@ -253,3 +255,45 @@ export async function exportarJogos(b, aviso) {
   } catch (e) { aviso(e.message, true); } finally { b.disabled = false; }
 }
 
+
+// ---------- A aba ----------
+
+function avisoRj(texto, ehErro) {
+  const el = $('aviso-rj');
+  el.className = 'aviso-pagina' + (ehErro ? ' erro' : '');
+  el.textContent = texto;
+}
+
+const tituloJogos = () => VISTAS_JOGOS.find((x) => x[0] === vistaJogos)[1];
+
+function desenharJogos() {
+  document.querySelectorAll('[data-rj-vista]').forEach((b) => b.classList.toggle('alt', b.dataset.rjVista !== vistaJogos));
+  $('rj-vista').innerHTML = `<h2>${esc(tituloJogos())}</h2>${htmlJogos(vistaJogos, desenharJogos)}`;
+}
+
+export function montarRelJogos(el) {
+  el.innerHTML = `<div class="panel caixa">
+      <div class="linha-turma"><nav class="rel-vistas">${VISTAS_JOGOS.map(([k, t]) => `<button class="btn${k === vistaJogos ? '' : ' alt'}" type="button" data-rj-vista="${k}">${t}</button>`).join('')}</nav>
+        <span class="espaco"></span>
+        <button class="btn alt" type="button" id="rj-imprimir">🖨 Imprimir / PDF</button>
+        <button class="btn" type="button" id="rj-exportar">📥 Excel dos jogos</button></div>
+      <div class="aviso-pagina" id="aviso-rj" aria-live="polite"></div>
+    </div>
+    <div class="panel caixa" id="rj-vista">${LOADING}</div>`;
+  $('rj-imprimir').onclick = () => imprimirVista($('rj-vista'), 'Relatório de jogos · ' + tituloJogos(), subtituloJogos(vistaJogos));
+  $('rj-exportar').onclick = () => exportarJogos($('rj-exportar'), avisoRj);
+  el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-rj-vista]');
+    if (!b) { cliqueJogos(ev, avisoRj); return; }
+    avisoRj('');
+    vistaJogos = b.dataset.rjVista;
+    desenharJogos();
+  });
+  el.addEventListener('change', (ev) => { mudouJogos(ev); });
+}
+
+/** Ao abrir a aba: recarrega sempre (os números mudam com as jogadas). */
+export function abrirRelJogos() {
+  limparJogos();
+  desenharJogos();
+}

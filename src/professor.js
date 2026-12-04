@@ -1,11 +1,15 @@
-/** Painel do professor: abas Casos, Questionários, TDAs, Diárias, Grupos e Alunos (lista por turma, média e nível). */
+/**
+ * Painel do professor, na ordem do app antigo: Alunos, Questionários (com as TDAs), Grupos, Entregas diárias,
+ * Jogos (casos), Habilidades, Relatórios e Relatórios de jogos.
+ */
 import { $, esc, exigirLogin, mostrarConta } from './comum.js';
 import { chamar } from './servidor.js';
-import { montarQuestionarios, abrirQuestionarios, montarTdas, abrirTdas } from './prof-questionarios.js';
+import { montarQuestionarios, abrirQuestionarios } from './prof-questionarios.js';
 import { montarDiarias, abrirDiarias } from './prof-diarias.js';
 import { montarGrupos, abrirGrupos } from './prof-grupos.js';
 import { montarHabilidades, abrirHabilidades } from './prof-habilidades.js';
 import { montarRelatorios, abrirRelatorios } from './prof-relatorios.js';
+import { montarRelJogos, abrirRelJogos } from './prof-rel-jogos.js';
 import { montarCiclos } from './prof-ciclos.js';
 import { montarVirada, abrirVirada } from './prof-virada.js';
 import { montarMigracao, abrirMigracao } from './prof-migracao.js';
@@ -108,7 +112,15 @@ function desenharAlunos() {
   }
 }
 
-function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; desenharAlunos(); }
+function desenharCadastro(aberto) {
+  $('situacao-cadastro').innerHTML = aberto ? '<b class="situacao aberto">Cadastro aberto</b>: alunos novos podem se cadastrar pelo link.'
+    : '<b class="erro-texto">Cadastro fechado</b>: só entra quem já está na lista.';
+  $('mudar-cadastro').hidden = false;
+  $('mudar-cadastro').textContent = aberto ? 'Fechar cadastro' : 'Abrir cadastro';
+  $('mudar-cadastro').dataset.para = aberto ? '' : '1';
+}
+
+function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; if ('cadastroAberto' in r) desenharCadastro(r.cadastroAberto); desenharAlunos(); }
 
 async function abrirAlunos() {
   if (abrirAlunos.feito) return;
@@ -121,43 +133,54 @@ async function abrirAlunos() {
   }
 }
 
-function mostrarAba(qual) {
-  document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('alt', b.dataset.aba !== qual));
-  ['casos', 'questionarios', 'tdas', 'diarias', 'grupos', 'habilidades', 'relatorios', 'alunos'].forEach((k) => { $('aba-' + k).hidden = qual !== k; });
-  history.replaceState(null, '', qual === 'casos' ? location.pathname : '#' + qual);
+const ABAS = [['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
+  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos']];
+
+/** "so" = filtro da aba Questionários ('tdas' quando o endereço é #tdas). */
+function mostrarAba(qual, so) {
+  document.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === qual));
+  ABAS.forEach(([k]) => { $('aba-' + k).hidden = qual !== k; });
+  history.replaceState(null, '', qual === 'alunos' ? location.pathname : '#' + qual);
   if (qual === 'alunos') abrirAlunos();
-  if (qual === 'questionarios') abrirQuestionarios();
-  if (qual === 'tdas') abrirTdas();
+  if (qual === 'questionarios') abrirQuestionarios(so);
   if (qual === 'diarias') abrirDiarias();
   if (qual === 'grupos') abrirGrupos();
   if (qual === 'habilidades') abrirHabilidades();
   if (qual === 'relatorios') abrirRelatorios();
+  if (qual === 'reljogos') abrirRelJogos();
 }
 
 (async () => {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./">Missões</a>');
   $('conteudo').innerHTML = `
-    <nav class="abas-prof"><button class="btn" type="button" data-aba="casos">CASOS</button><button class="btn alt" type="button" data-aba="questionarios">QUESTIONÁRIOS</button><button class="btn alt" type="button" data-aba="tdas">TDAs</button><button class="btn alt" type="button" data-aba="diarias">DIÁRIAS</button><button class="btn alt" type="button" data-aba="grupos">GRUPOS</button><button class="btn alt" type="button" data-aba="habilidades">HABILIDADES</button><button class="btn alt" type="button" data-aba="relatorios">RELATÓRIOS</button><button class="btn alt" type="button" data-aba="alunos">ALUNOS</button></nav>
+    <nav class="abas-prof">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}"${k === 'alunos' ? ' class="ativa"' : ''}>${t}</button>`).join('')}</nav>
     <div id="aba-questionarios" hidden></div>
-    <div id="aba-tdas" hidden></div>
     <div id="aba-diarias" hidden></div>
     <div id="aba-grupos" hidden></div>
     <div id="aba-habilidades" hidden></div>
     <div id="aba-relatorios" hidden></div>
-    <div id="aba-alunos" hidden>
+    <div id="aba-reljogos" hidden></div>
+    <div id="aba-alunos">
     <div class="panel caixa">
-      <h2>IMPORTAR ALUNOS</h2>
+      <h2>Link para os alunos</h2>
+      <p class="pt">Envie este link às turmas. No primeiro acesso, cada aluno informa nome e turma; o e-mail da escola é registrado automaticamente. As turmas que aparecem são as que já têm alunos.</p>
+      <div class="link-box"><code id="link-alunos"></code><button class="btn alt" type="button" id="copiar-link">Copiar</button></div>
+      <p class="linha-turma"><span id="situacao-cadastro"></span><button class="btn alt" type="button" id="mudar-cadastro" hidden></button></p>
+      <div class="aviso-pagina" id="aviso-link" aria-live="polite"></div>
+    </div>
+    <div class="panel caixa">
+      <h2>Importar alunos</h2>
       <p>Cole a lista com <b>nome, e-mail e turma</b>, um aluno por linha. Pode copiar as colunas da planilha do app atual. As colunas podem vir em qualquer ordem, e a turma pode ser escrita como 6ºA, 6A ou 6º A.</p>
-      <p>Quem já está na lista tem o nome e a turma atualizados. Ninguém é apagado. <b>Só quem está na lista consegue entrar no app.</b></p>
+      <p>Quem já está na lista tem o nome e a turma atualizados. Ninguém é apagado. Quem não estiver na lista também pode se cadastrar sozinho pelo link acima (enquanto o cadastro estiver aberto).</p>
       <textarea class="json" id="lista-colada" spellcheck="false" placeholder="Ana Maria da Silva&#9;ana.silva@edu.joinville.sc.gov.br&#9;7ºA"></textarea>
-      <p><button class="btn" type="button" id="importar-alunos">IMPORTAR LISTA</button></p>
+      <p><button class="btn" type="button" id="importar-alunos">Importar lista</button></p>
       <div class="aviso-pagina" id="aviso-alunos" aria-live="polite"></div>
     </div>
-    <div class="panel caixa"><h2>ALUNOS</h2>
+    <div class="panel caixa"><h2>Alunos</h2>
       <p><select id="filtro-turma" class="filtro"></select></p>
-      <div id="lista-alunos"><div class="carregando">LOADING…</div></div></div>
-    <div class="panel caixa"><h2>NÍVEIS</h2>
+      <div id="lista-alunos"><div class="carregando">Carregando…</div></div></div>
+    <div class="panel caixa"><h2>Níveis</h2>
       <p>O nível vem da média de todos os questionários respondidos (diagnóstico e mensais). Média mínima (%) para cada nível; abaixo do Básico é Iniciante.</p>
       <p class="linha-turma"><label>Básico <input class="filtro num" type="number" id="faixa-b" min="1" max="100"></label>
         <label>Intermediário <input class="filtro num" type="number" id="faixa-i" min="1" max="100"></label>
@@ -167,35 +190,48 @@ function mostrarAba(qual) {
     <div id="migracao-area"></div>
     <div id="virada-area"></div>
     </div>
-    <div id="aba-casos">
+    <div id="aba-jogos" hidden>
     <div id="ciclos-area"></div>
     <div class="panel caixa">
-      <h2>IMPORTAR CASOS</h2>
+      <h2>Importar jogos (casos)</h2>
       <p>Cole o JSON de um ou mais casos (o mesmo formato do app atual). Caso com o mesmo <b>id</b> é substituído e mantém a situação.</p>
       <textarea class="json" id="json" spellcheck="false" placeholder='{ "id": "...", "serie": "7º", "mes": "2027-02", "titulo": "...", "evidencias": [], "travas": [ ... ] }'></textarea>
-      <p><button class="btn" type="button" id="importar">IMPORTAR</button></p>
+      <p><button class="btn" type="button" id="importar">Importar</button></p>
       <p class="aviso-pagina" id="aviso" aria-live="polite"></p>
     </div>
-    <div class="panel caixa"><h2>CASOS</h2><div id="lista"><div class="carregando">LOADING…</div></div></div>
-    <div class="panel caixa"><h2>🎓 TRILHA BASE · DETECTIVE ACADEMY</h2>
+    <div class="panel caixa"><h2>Jogos (casos)</h2><div id="lista"><div class="carregando">Carregando…</div></div></div>
+    <div class="panel caixa"><h2>🎓 Trilha Base · Detective Academy</h2>
       <p>Reposição de aprendizagem, igual para o 6º ao 9º ano. <b>Não vale nota.</b> As missões abrem em sequência (a 1ª é o tutorial):
         cada uma libera a seguinte. O degrau de cada aluno é o mesmo dos casos do ano: começa pelo nível (Iniciante ou sem nível = ★, Básico/Intermediário = ★★, Avançado = ★★★),
         <b>sobe</b> com 80+ pontos em 2 missões seguidas e <b>desce</b> abaixo de 40.</p>
       <p><button class="btn" type="button" id="trilha-carregar">Carregar Trilha Base</button> <button class="btn" type="button" id="trilha-abrir" hidden>Abrir a trilha inteira</button></p>
       <p class="aviso-pagina" id="aviso-trilha" aria-live="polite"></p>
-      <div id="trilha"><div class="carregando">LOADING…</div></div></div>
+      <div id="trilha"><div class="carregando">Carregando…</div></div></div>
     </div>`;
 
   montarQuestionarios($('aba-questionarios'));
-  montarTdas($('aba-tdas'));
   montarDiarias($('aba-diarias'));
   montarGrupos($('aba-grupos'));
   montarHabilidades($('aba-habilidades'));
   montarRelatorios($('aba-relatorios'));
+  montarRelJogos($('aba-reljogos'));
   montarVirada($('virada-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   montarMigracao($('migracao-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
-  if (['#alunos', '#questionarios', '#tdas', '#diarias', '#grupos', '#habilidades', '#relatorios'].includes(location.hash)) mostrarAba(location.hash.slice(1));
+  const h = location.hash.slice(1);
+  if (h === 'tdas') mostrarAba('questionarios', 'tdas');
+  else if (h === 'casos') mostrarAba('jogos');
+  else mostrarAba(ABAS.some(([k]) => k === h) ? h : 'alunos');
+
+  $('link-alunos').textContent = location.origin + '/';
+  $('copiar-link').onclick = async () => {
+    try { await navigator.clipboard.writeText($('link-alunos').textContent); aviso('✅ Link copiado.', false, 'aviso-link'); } catch (e) { aviso('Não deu para copiar. Selecione o link e copie.', true, 'aviso-link'); }
+  };
+  $('mudar-cadastro').onclick = () => acao($('mudar-cadastro'), async () => {
+    const r = await chamar('profCadastroAberto', !!$('mudar-cadastro').dataset.para);
+    desenharCadastro(r.cadastroAberto);
+    aviso(r.cadastroAberto ? '✅ Cadastro aberto.' : 'Cadastro fechado.', false, 'aviso-link');
+  }, 'aviso-link');
 
   $('salvar-faixas').onclick = () => acao($('salvar-faixas'), async () => {
     await chamar('profSalvarFaixas', { faixaBasico: $('faixa-b').value, faixaIntermediario: $('faixa-i').value, faixaAvancado: $('faixa-a').value });

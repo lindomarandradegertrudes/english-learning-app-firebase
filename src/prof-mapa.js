@@ -56,7 +56,7 @@ async function abrirFicha(email) {
 
 async function carregar() {
   if (!turma) return;
-  $('mapa-tabela').innerHTML = '<div class="carregando">LOADING…</div>';
+  $('mapa-tabela').innerHTML = '<div class="carregando">Carregando…</div>';
   dados = await chamar('profMapaTurma', turma);
   desenhar();
 }
@@ -69,7 +69,7 @@ function aviso(texto) {
 /** Monta o cartão; os dados só são lidos quando a aba é aberta (abrirMapa). */
 export function montarMapa(el) {
   el.innerHTML = `<div class="panel caixa">
-    <h2>MAPA DA TURMA</h2>
+    <h2>Mapa da turma</h2>
     <p class="linha-turma"><label>Turma <select class="filtro" id="mapa-turma"></select></label> <span class="pt" id="mapa-info"></span></p>
     <p class="pt">Cada célula = acerto do aluno naquela habilidade, juntando questões do diagnóstico e dos mensais, rubricas das TDAs, cadeados dos casos e dos treinos
       (o que é mais recente pesa mais). <b>Vermelho</b> = dificuldade (abaixo de 60% com pelo menos 3 itens) · amarelo = 60–79% · verde = 80%+ · cinza = menos de 3 itens.

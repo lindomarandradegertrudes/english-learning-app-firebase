@@ -113,14 +113,14 @@ async function carregar() {
 
 export async function montarCiclos(el, casos) {
   obterCasos = casos;
-  el.innerHTML = `<div class="panel caixa"><h2>CICLOS · <span class="serie-num">valem nota</span></h2>
+  el.innerHTML = `<div class="panel caixa"><h2>Ciclos · <span class="serie-num">valem nota</span></h2>
     <p>Um ciclo reúne de 1 a 3 casos para uma turma, com prazo. Cada aluno joga a versão do seu degrau, e todos valem 100 pontos.
       A nota do ciclo é a média dos casos (o que não for concluído no prazo vale 0; quem não concluiu nenhum fica sem nota).
       Ela entra no nível quando o aluno conclui todos no prazo ou quando você <b>fecha</b> o ciclo. Os casos do ciclo aparecem para a turma mesmo em Rascunho.</p>
     <p><button class="btn" type="button" id="ci-novo">+ Novo ciclo</button></p>
     <div id="ci-form" hidden></div>
     <div class="aviso-pagina" id="ci-aviso" aria-live="polite"></div>
-    <div id="ci-lista"><div class="carregando">LOADING…</div></div>
+    <div id="ci-lista"><div class="carregando">Carregando…</div></div>
     <div id="ci-res"></div></div>`;
 
   el.addEventListener('change', (e) => {

@@ -1,0 +1,98 @@
+/*
+ * Visual limpo (como o app antigo do Apps Script) para o painel do professor e as páginas dos alunos.
+ * Só os casos (caso.html) continuam no visual de HQ: caso.js não importa este arquivo.
+ * Aqui as variáveis da HQ (caso.css) viram a paleta do app antigo, e o que tinha borda preta grossa fica com borda fina.
+ */
+:root {
+  --fundo: #f5f6fa; --cartao: #ffffff; --texto: #1f2430; --suave: #667085; --borda: #e3e6ee;
+  --primaria: #3b5bdb; --primaria-clara: #e7ecff; --perigo: #d6336c; --ok: #2b8a3e;
+  --raio: 12px; --sombra: 0 1px 3px rgba(16, 24, 40, .08);
+  /* variáveis da HQ → paleta do app antigo */
+  --sky: var(--fundo); --dots: transparent; --panel: var(--cartao); --ink: var(--texto); --muted: var(--suave); --soft: #f1f3f9;
+  --sun: #fff3bf; --pop: var(--perigo); --go: var(--ok); --blue: var(--primaria); --orange: #e8590c;
+  --font-display: "Segoe UI", Roboto, Arial, sans-serif; --font-balloon: var(--font-display); --font-body: var(--font-display);
+  --line: 1px solid var(--borda); --pop-shadow: var(--sombra);
+}
+html, body { background: var(--fundo); }
+body { background-image: none; font: 15px/1.5 "Segoe UI", Roboto, Arial, sans-serif; padding: 0 0 64px; }
+body.s6 { font-size: 16px; }
+h1, h2, h3 { font-weight: 700; letter-spacing: 0; line-height: 1.25; }
+:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
+
+/* Topo (barra branca) e abas sublinhadas, como no app antigo */
+.pagina { padding: 0 16px; max-width: 1100px; }
+.pagina .top { background: var(--cartao); border-bottom: 1px solid var(--borda); padding: 14px 0; margin: 0 0 24px;
+  box-shadow: 0 0 0 100vmax var(--cartao); clip-path: inset(0 -100vmax); gap: 6px 12px; }
+.pagina:has(.abas-prof) .top { margin-bottom: 0; }
+.logo { font: 700 1.1rem/1.3 "Segoe UI", Roboto, Arial, sans-serif; color: var(--texto); -webkit-text-stroke: 0; text-shadow: none; transform: none; letter-spacing: 0; }
+.issue { background: none; color: var(--suave); font: 400 1.1rem/1.3 "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: 0; padding: 0; transform: none; }
+.pagina .quem { border: 0; background: none; padding: 0; color: var(--suave); font-size: .9rem; }
+.pagina .quem a, .pagina .quem button { color: var(--primaria); }
+.abas-prof { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; margin: 0 0 24px; background: var(--cartao); border-bottom: 1px solid var(--borda);
+  box-shadow: 0 0 0 100vmax var(--cartao); clip-path: inset(0 -100vmax); }
+.abas-prof button { border: 0; background: none; padding: 12px 14px; font: inherit; color: var(--suave); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.abas-prof button:hover { color: var(--texto); }
+.abas-prof button.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
+
+/* Cartões */
+.panel { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); }
+.caixa { padding: 20px; margin-bottom: 16px; }
+.caixa h2 { font-family: inherit; font-weight: 700; font-size: 1.25rem; letter-spacing: 0; margin: 0 0 .5em; }
+h3.sub, .caixa h3 { font-size: 1rem; }
+.carregando { font: 400 1rem/1.5 inherit; color: var(--suave); padding: 24px 0; letter-spacing: 0; }
+.vazio { color: var(--suave); text-align: center; padding: 24px; }
+.pt { color: var(--suave); }
+
+/* Botões: .btn = principal (azul), .btn.alt = secundário (branco) */
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--primaria); background: var(--primaria); color: #fff;
+  padding: 8px 14px; border-radius: 8px; font: inherit; font-weight: 600; font-size: 1rem; letter-spacing: 0; box-shadow: none; line-height: 1.3; }
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: none; box-shadow: none; }
+.btn.alt { background: #fff; color: var(--texto); border-color: var(--borda); }
+.btn.alt:hover { background: var(--fundo); filter: none; }
+.btn.blue { background: var(--primaria); border-color: var(--primaria); }
+.btn.perigo { background: var(--perigo); border-color: var(--perigo); }
+.btn:disabled { opacity: .6; }
+.tabela-prof td.acoes .btn, .linha-turma .btn, .tut-acoes .btn { font-size: .85rem; padding: 4px 10px; }
+
+/* Tabelas e campos */
+.tabela-prof th, .tabela-prof td { border-bottom: 1px solid var(--borda); padding: 10px 8px; }
+.tabela-prof th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--suave); }
+select.filtro, input.filtro, textarea.json { border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; }
+select.filtro:focus, input.filtro:focus, textarea.json:focus { outline: 2px solid var(--primaria-clara); border-color: var(--primaria); }
+.filtro-quest label { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
+.filtro-quest { padding: 12px 20px; }
+
+/* O que tinha borda preta grossa: borda fina e cinza */
+.selo-missao, .chip, .nivel, .chip-turma, .cor-bonus, .ci-chip, .barra-bonus, .trilha-barra, .criterio, .fb-editor, .pacote-q,
+.hab-grupo, .linha-grupo, .editor-tda, .editor-barra button, .resumo div, .aviso-saida, .barra-quiz, .post, .grupo-card { border: 1px solid var(--borda); }
+.fb-previa, .caixa-grupo, .ci-form, .ci-res { border: 1px dashed #c9cfdb; }
+button.chip-turma.aberta { border-color: var(--ok); }
+.chip.fechado { border-color: var(--borda); }
+.grupo-card.excedido { border-color: var(--perigo); }
+.selo-missao { background: var(--primaria-clara); color: var(--primaria); font-weight: 600; }
+.selo-missao.feito { background: #ebfbee; color: var(--ok); }
+.selo-missao.andando { background: #fff4e6; color: var(--orange); }
+.chips .cor-bonus.atual { box-shadow: 0 0 0 2px var(--primaria-clara); }
+.fb-editor.rascunho { border-color: #f59f00; box-shadow: none; }
+.caixa-reescrita { border-color: #748ffc; box-shadow: none; }
+.resumo b { font-family: inherit; font-weight: 700; font-size: 1.6rem; }
+.barra-quiz { background: #fff9db; box-shadow: var(--sombra); }
+.barra-quiz.pouco { background: var(--perigo); color: #fff; }
+
+/* Missões e atividades do aluno (cartões que sobem um pouco ao passar o mouse) */
+.serie-titulo { font-family: inherit; font-weight: 700; font-size: 1.15rem; letter-spacing: 0; text-shadow: none; margin: 24px 0 10px; }
+.serie-num { font-size: 1rem; }
+.missao, .ativ { border: 1px solid var(--borda); transition: border-color .15s; }
+.missao:hover, .ativ:hover { transform: none; box-shadow: var(--sombra); border-color: var(--primaria); }
+.missao.bloqueada:hover { border-color: var(--borda); }
+.missao b, .ativ b { font-family: inherit; font-weight: 700; font-size: 1.1rem; letter-spacing: 0; }
+.grupo-card h3, .gr-titulo { font-family: inherit; font-weight: 700; font-size: 1.1rem; }
+.chip { font-family: inherit; }
+
+/* Link para os alunos (aba Alunos) e cadastro do 1º acesso */
+.link-box { display: flex; gap: 8px; align-items: center; background: var(--primaria-clara); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.link-box code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.link-box .btn { font-size: .85rem; padding: 4px 10px; }
+input.largo { width: min(100%, 420px); }
+form.cadastro { max-width: 520px; }

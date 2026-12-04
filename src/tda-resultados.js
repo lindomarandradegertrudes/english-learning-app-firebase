@@ -91,7 +91,7 @@ function painelIa() {
     <td><b>${a.equipe ? '👥 Grupo ' + esc(a.equipe.numero) : esc(a.nome)}</b>${a.equipe ? `<div class="pt">${a.equipe.nomes.map(esc).join(', ')}</div>` : ''}</td><td>${esc(a.turma)}</td>
     <td>${x.rascunho ? '<span class="chip-ia">🤖 rascunho pronto</span>' : x.podePedir ? '<span class="pt">sem rascunho</span>' : '<span class="pt">texto muito curto: corrija à mão</span>'}</td></tr>`; };
   return `<div class="panel caixa">
-    <div class="linha-turma"><h2 style="margin:0">🤖 CORRIGIR COM IA</h2>
+    <div class="linha-turma"><h2 style="margin:0">🤖 Corrigir com IA</h2>
       <button class="btn alt" type="button" data-ia="abrir">${ia.aberto ? 'Fechar' : 'Abrir'}</button></div>
     <p class="pt">Opcional. O app monta pedidos de até ${dados.ia.lote} alunos${emGrupo() ? ' ou grupos (cada grupo vai uma vez, e o rascunho vale para todos do grupo)' : ''} com a rubrica e os textos (cada aluno só com um código e o primeiro nome)
       para você colar no claude.ai. A resposta vira <b>rascunho</b>: nada chega ao aluno antes de você revisar e publicar.
@@ -112,7 +112,7 @@ function painelIa() {
         <textarea class="json curto" id="ia-pedido" readonly hidden></textarea></div>` : ''}
       <label class="campo">Resposta do claude.ai (de um pedido por vez)
         <textarea class="json curto" id="ia-resposta" placeholder="Cole aqui a resposta inteira do claude.ai e clique em Importar.">${esc(ia.resposta)}</textarea></label>
-      <p class="linha-turma"><button class="btn" type="button" data-ia="importar">IMPORTAR RASCUNHOS</button></p>
+      <p class="linha-turma"><button class="btn" type="button" data-ia="importar">Importar rascunhos</button></p>
       ${ia.avisos ? `<div class="pt">${ia.avisos}</div>` : ''}`}
   </div>`;
 }
@@ -278,7 +278,7 @@ function painelReescrita() {
         ${x.aberta ? `<button class="btn alt" type="button" data-rw-encerrar="${esc(x.turma)}">Encerrar</button>` : ''}</td></tr>`;
   });
   return `<div class="panel caixa">
-    <h2>✍️ REESCRITA</h2>
+    <h2>✍️ Reescrita</h2>
     <p class="pt">1ª chance de recuperação: quem teve a TDA corrigida com nota menor que 10 refaz o texto usando o seu feedback.
       Abra na aula, por turma: o editor do aluno começa com o texto original e o trabalho fica salvo. Vale a maior nota entre a TDA e a reescrita.</p>
     <p class="linha-turma"><label>Tempo ao abrir <input class="filtro" type="number" id="rw-minutos" min="5" max="600" step="5" value="${minutosRw}" style="width:90px"> min</label></p>
@@ -358,7 +358,7 @@ function blocoTreinos(info) {
   return `<h3 class="sub">🏋️ Treinos (antes das atividades)</h3>
     <p class="pt">Cada aluno faz um treino de cada habilidade: a ficha 📖 e 4 cadeados com dicas, sem nota. 70 pontos ou mais ✅; abaixo, uma 2ª tentativa; abaixo de novo, segue com ⚠️.</p>
     <ul class="treinos-rec">${m.map((h) => `<li><b>${esc(h.nome)}</b> · ${h.ficha ? '📖 ficha' : '⚠️ sem ficha'} · ${h.banco} cadeado(s)/exercício(s) no banco${h.banco < 2 ? ' ⚠️ (mínimo 2)' : ''}</li>`).join('')}</ul>
-    ${falta.length ? `<p class="aviso-pagina erro">⚠️ ${falta.map((h) => esc(h.nome)).join(', ')}: complete o material na aba <a href="./professor.html#habilidades">HABILIDADES</a>${falta.some((h) => h.banco < 2) ? ' (sem pelo menos 2 itens no banco, o treino trava com "Avise o professor")' : ''}.</p>` : ''}`;
+    ${falta.length ? `<p class="aviso-pagina erro">⚠️ ${falta.map((h) => esc(h.nome)).join(', ')}: complete o material na aba <a href="./professor.html#habilidades">Habilidades</a>${falta.some((h) => h.banco < 2) ? ' (sem pelo menos 2 itens no banco, o treino trava com "Avise o professor")' : ''}.</p>` : ''}`;
 }
 
 function painelRecuperacao() {
@@ -369,7 +369,7 @@ function painelRecuperacao() {
   const p = info.pacote;
   const r = rec.resp;
   return `<div class="panel caixa" id="painel-rec">
-    <h2>🔁 RECUPERAÇÃO (2ª CHANCE)</h2>
+    <h2>🔁 Recuperação (2ª chance)</h2>
     <p class="pt">Para quem ficou abaixo de 10 (contando a reescrita). Você indica quem faz e libera na aula, por aluno, por 1 hora.
       São 10 atividades de 1 ponto (sorteadas do pacote), uma resposta por questão, sem dicas; se a liberação acabar ou você encerrar, o que faltou vale zero.
       Vale a maior nota entre a TDA, a reescrita e a recuperação.</p>
@@ -439,7 +439,7 @@ function painelPapel(a) {
     <p class="pt">Digite o texto que ${a.equipe || emGrupo() ? 'o grupo' : 'o aluno'} escreveu no papel. ${emGrupo() ? 'Vale para todos do grupo do aluno. ' : ''}${a.entrega ? 'Isto substitui a entrega online.' : ''}</p>
     <label class="campo">Título <input class="filtro largo" id="papel-titulo" maxlength="200"></label>
     <label class="campo">Texto <textarea class="json" id="papel-texto"></textarea></label>
-    <p class="linha-turma"><button class="btn" type="button" data-salvar-papel="${esc(a.email)}">SALVAR ENTREGA</button><button class="btn alt" type="button" data-fechar>Cancelar</button></p>
+    <p class="linha-turma"><button class="btn" type="button" data-salvar-papel="${esc(a.email)}">Salvar entrega</button><button class="btn alt" type="button" data-fechar>Cancelar</button></p>
   </td></tr>`;
 }
 
@@ -478,7 +478,7 @@ function desenhar(rolar, jaLido) {
     ${painelReescrita()}
     ${painelRecuperacao()}
     ${painelIa()}
-    <div class="panel caixa"><h2>ENTREGAS</h2>
+    <div class="panel caixa"><h2>Entregas</h2>
       ${alunos.length ? `<div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>Aluno</th><th>Turma</th><th>Situação</th><th>Começo do texto</th><th>Quando</th><th></th></tr></thead>
         <tbody>${alunos.map((a) => `<tr id="linha-${esc(a.email)}"><td><b>${esc(a.nome)}</b>${a.equipe ? `<div class="pt">👥 Grupo ${esc(a.equipe.numero)} · escreveu +${a.equipe.escreveu.mais}/−${a.equipe.escreveu.menos}</div>` : emGrupo() && a.entrega ? '<div class="pt">👤 fez sozinho</div>' : ''}</td><td>${esc(a.turma)}</td><td>${situacao(a)}</td>
@@ -541,7 +541,7 @@ function proximo(depoisDe, rw) {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./professor.html#tdas">Painel</a>');
   try { await carregar(); } catch (e) {
-    $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html#tdas">← TDAs</a></p></div>`;
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>Ops!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html#tdas">← TDAs</a></p></div>`;
     return;
   }
   $('conteudo').addEventListener('change', (e) => {

@@ -25,7 +25,7 @@ function desenhar() {
   const comDetalhe = resp.filter((a) => a.resposta.acertos);
   document.title = 'Resultados · ' + q.titulo;
   $('conteudo').innerHTML = `
-    <p><a class="btn alt" href="./professor.html#questionarios">← QUESTIONÁRIOS</a></p>
+    <p><a class="btn alt" href="./professor.html#questionarios">← Questionários</a></p>
     <div class="panel caixa">
       <h2>${esc(q.titulo)}</h2>
       <p>${q.tipo === 'diagnostico' ? 'Diagnóstico' : 'Mensal'} · ${esc(q.serie)} ano · ${esc(q.mes)} · ${q.total} questões · <b class="situacao ${q.status === 'aberto' ? 'aberto' : ''}">${q.status === 'aberto' ? 'Aberto' : q.status === 'encerrado' ? 'Encerrado' : 'Rascunho'}</b></p>
@@ -39,7 +39,7 @@ function desenhar() {
       <div class="aviso-pagina" id="aviso" aria-live="polite"></div>
     </div>
 
-    <div class="panel caixa"><h2>QUESTÕES</h2>
+    <div class="panel caixa"><h2>Questões</h2>
       <p>Acerto de cada questão entre quem respondeu online ou teve as letras lançadas${turma ? ' nesta turma' : ''}.</p>
       <div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>#</th><th>Questão</th><th>Gabarito</th><th>Acerto</th></tr></thead>
@@ -52,7 +52,7 @@ function desenhar() {
             <td><b>${p === null ? '—' : p + '%'}</b> <span class="pt">${comDetalhe.length ? ac + '/' + comDetalhe.length : ''}</span></td></tr>`;
         }).join('')}</tbody></table></div></div>
 
-    <div class="panel caixa"><h2>ALUNOS</h2>
+    <div class="panel caixa"><h2>Alunos</h2>
       <p><b>Prova impressa:</b> digite as letras marcadas na ordem (ex.: <code>ABCDA…</code>, use <code>-</code> para questão em branco) ou só o número de acertos, e clique em <b>Salvar lançamentos</b>. Lançar de novo substitui a resposta.</p>
       ${alunos.length ? `<div class="table-wrap"><table class="tabela-prof">
         <thead><tr><th>Aluno</th><th>Turma</th><th>Nota</th><th>Marcadas</th><th>Saídas</th><th>Quando</th><th>Lançar impressa</th><th></th></tr></thead>
@@ -66,7 +66,7 @@ function desenhar() {
             <td><input class="filtro lancar" data-email="${esc(a.email)}" size="${Math.max(6, q.total + 2)}" placeholder="${'A'.repeat(Math.min(q.total, 4))}… ou nº"></td>
             <td class="acoes">${r ? `<button class="btn alt" type="button" data-apagar="${esc(a.email)}">Apagar</button>` : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
-        <p><button class="btn" type="button" id="lancar">SALVAR LANÇAMENTOS</button></p>` : '<p class="vazio">Nenhum aluno desta série na lista.</p>'}
+        <p><button class="btn" type="button" id="lancar">Salvar lançamentos</button></p>` : '<p class="vazio">Nenhum aluno desta série na lista.</p>'}
     </div>`;
 }
 
@@ -79,7 +79,7 @@ async function carregar() {
   const u = await exigirLogin();
   mostrarConta(u, ' · <a href="./professor.html#questionarios">Painel</a>');
   try { await carregar(); } catch (e) {
-    $('conteudo').innerHTML = `<div class="panel caixa"><h2>OOPS!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html#questionarios">← QUESTIONÁRIOS</a></p></div>`;
+    $('conteudo').innerHTML = `<div class="panel caixa"><h2>Ops!</h2><p>${esc(e.message)}</p><p><a class="btn alt" href="./professor.html#questionarios">← Questionários</a></p></div>`;
     return;
   }
   $('conteudo').addEventListener('change', (e) => {

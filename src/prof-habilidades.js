@@ -138,7 +138,7 @@ function desenharDetalhe() {
     <p class="pt">O pedido gera ${h.ficha ? '' : 'a ficha e '}10 exercícios novos desta habilidade. Cole a resposta do claude.ai na caixa “Importar material” acima; os exercícios chegam <b>ocultos</b> até você liberar.</p>
     <textarea class="json" id="hab-pedido" hidden readonly></textarea>
     <h3>Exercícios gerados</h3>
-    ${exs == null ? '<div class="carregando">LOADING…</div>' : exs.length ? exs.map(exercicioHtml).join('') : '<p>Nenhum exercício gerado ainda.</p>'}
+    ${exs == null ? '<div class="carregando">Carregando…</div>' : exs.length ? exs.map(exercicioHtml).join('') : '<p>Nenhum exercício gerado ainda.</p>'}
   </div>`;
 }
 
@@ -161,7 +161,7 @@ function receber(r) {
 async function carregarSerie() {
   hb.aberta = '';
   $('hab-detalhe').innerHTML = '';
-  $('hab-lista').innerHTML = '<div class="carregando">LOADING…</div>';
+  $('hab-lista').innerHTML = '<div class="carregando">Carregando…</div>';
   try { receber(await chamar('profHabilidades', hb.serie)); } catch (e) {
     $('hab-lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
   }
@@ -173,17 +173,17 @@ export function montarHabilidades(el) {
   el.innerHTML = `
     <div id="mapa-turma-area"></div>
     <div class="panel caixa">
-      <h2>HABILIDADES</h2>
+      <h2>Habilidades</h2>
       <p>As habilidades de cada série com a <b>ficha</b> que o aluno lê antes do treino e o <b>banco dos treinos</b> da recuperação: os cadeados dos casos com a etiqueta da habilidade e os exercícios gerados no claude.ai.</p>
       <p class="linha-turma"><label>Série <select class="filtro" id="hab-serie">${SERIES.map(([v, t]) => `<option value="${v}"${v === hb.serie ? ' selected' : ''}>${t}</option>`).join('')}</select></label></p>
       <div class="aviso-pagina" id="aviso-hab" aria-live="polite"></div>
       <div id="hab-lista"></div>
     </div>
     <div class="panel caixa">
-      <h2>IMPORTAR MATERIAL</h2>
+      <h2>Importar material</h2>
       <p>Abra uma habilidade, copie o pedido, cole no claude.ai e cole aqui a resposta inteira (pode vir com o bloco <code>\`\`\`json</code>).</p>
       <textarea class="json" id="hab-json" spellcheck="false" placeholder='{ "tipo": "material", "habilidade": "7-past", "ficha": { ... }, "itens": [ ... ] }'></textarea>
-      <p><button class="btn" type="button" id="hab-importar">IMPORTAR MATERIAL</button></p>
+      <p><button class="btn" type="button" id="hab-importar">Importar material</button></p>
     </div>
     <div id="hab-detalhe"></div>`;
 

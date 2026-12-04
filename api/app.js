@@ -23,6 +23,9 @@ import * as relJogos from './_lib/rel-jogos.js';
 import * as virada from './_lib/virada.js';
 import * as migracao from './_lib/migracao.js';
 
+/** Ações que o aluno da escola pode chamar antes de estar na lista (cadastro pelo link). */
+const SEM_CADASTRO = new Set(['alunoCadastroInfo', 'alunoCadastrar']);
+
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
   alunoAbrirCaso: casos.alunoAbrirCaso,
@@ -71,6 +74,9 @@ const ACOES = {
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,
+  profCadastroAberto: alunos.profCadastroAberto,
+  alunoCadastroInfo: alunos.alunoCadastroInfo,
+  alunoCadastrar: alunos.alunoCadastrar,
   profSalvarFaixas: quest.profSalvarFaixas,
   alunoListarQuestionarios: quest.alunoListarQuestionarios,
   alunoAbrirQuestionario: quest.alunoAbrirQuestionario,
@@ -161,11 +167,11 @@ export default async function handler(req, res) {
     const corpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const fn = Object.prototype.hasOwnProperty.call(ACOES, corpo.acao) ? ACOES[corpo.acao] : null;
     if (!fn) return res.status(400).json({ ok: false, erro: 'Ação desconhecida.' });
-    const [eu] = await Promise.all([quem(req), carregarExtras()]); // habilidades novas no catálogo (relidas a cada 60 s)
+    const [eu] = await Promise.all([quem(req, SEM_CADASTRO.has(corpo.acao)), carregarExtras()]); // habilidades novas no catálogo (relidas a cada 60 s)
     const r = await fn(eu, ...(Array.isArray(corpo.args) ? corpo.args : []));
     return res.status(200).json({ ok: true, r });
   } catch (e) {
-    if (e && e.publico) return res.status(e.status || 400).json({ ok: false, erro: e.message });
+    if (e && e.publico) return res.status(e.status || 400).json({ ok: false, erro: e.message, ...(e.codigo ? { codigo: e.codigo } : {}) });
     console.error(e);
     return res.status(500).json({ ok: false, erro: 'Erro no servidor. Tente de novo em alguns segundos.' });
   }

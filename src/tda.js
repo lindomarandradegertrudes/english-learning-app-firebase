@@ -191,7 +191,7 @@ function recuperacaoHtml() {
 /** Leva ao próximo treino (ou, se acabaram, recarrega para mostrar as 10 atividades). */
 async function proximoTreino(b) {
   b.disabled = true;
-  b.textContent = 'LOADING…';
+  b.textContent = 'Loading…';
   try {
     const r = await chamar('alunoRecuperacaoProximo', t.id);
     if (r.url) { location.href = r.url; return; }

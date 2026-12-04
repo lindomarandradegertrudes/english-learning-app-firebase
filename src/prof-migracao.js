@@ -112,7 +112,7 @@ async function importar(b) {
 
 export function montarMigracao(el, aoTerminar) {
   if (aoTerminar) depois = aoTerminar;
-  el.innerHTML = `<div class="panel caixa"><h2>🚚 IMPORTAR DO APP ANTIGO</h2>
+  el.innerHTML = `<div class="panel caixa"><h2>🚚 Importar do app antigo</h2>
     <p>Traz tudo do app antigo (planilha): alunos, questionários, TDAs, notas, entregas, reescritas, recuperações, casos, jogadas, ciclos, grupos, diárias e fichas.
       No app antigo, use <b>Configurações → 🚚 Exportar para o app novo</b> e escolha aqui o arquivo baixado.
       O que tiver o mesmo id é <b>substituído</b> pelo do app antigo; o resto do app novo continua. Pode importar de novo quantas vezes precisar, sem duplicar.</p>

@@ -47,8 +47,12 @@ export function situacaoChave() {
 
 const lista = (v) => String(v || '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
-/** Confere o login (token do Firebase) e devolve { email, nome, professor }. */
-export async function quem(req) {
+/**
+ * Confere o login (token do Firebase) e devolve { email, nome, professor }.
+ * semCadastro = true (só nas ações do cadastro pelo link): aluno da escola que ainda não está na lista
+ * passa, com cadastrado: false e o nome da conta Google.
+ */
+export async function quem(req, semCadastro) {
   const h = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '');
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) throw erro('Entre com a sua conta Google da escola.', 401);
@@ -70,8 +74,9 @@ export async function quem(req) {
   if (!dominios.length) throw erro('O app ainda não foi configurado (falta DOMINIOS_ALUNOS).', 500);
   if (!dominios.includes(email.split('@')[1])) throw erro('Use a sua conta Google da escola.', 403);
   const a = await buscarAluno(email);
-  if (!a) throw erro('Seu e-mail ainda não está na lista de alunos. Fale com o professor.', 403);
-  return { email, nome: a.nome, professor: false, turma: a.turma, serie: a.serie };
+  if (!a && semCadastro) return { email, nome: String(d.name || ''), professor: false, turma: '', serie: '', cadastrado: false };
+  if (!a) throw Object.assign(erro('Você ainda não está cadastrado. Abra a página inicial do app (Missions) para fazer o seu cadastro.', 403), { codigo: 'semCadastro' });
+  return { email, nome: a.nome, professor: false, turma: a.turma, serie: a.serie, cadastrado: true };
 }
 
 // ---------- Lista de alunos (coleção "alunos", id = e-mail) ----------

@@ -171,8 +171,8 @@ async function virar(b) {
 
 export function montarVirada(el, aoVirar) {
   if (aoVirar) depoisDeVirar = aoVirar;
-  el.innerHTML = `<div class="panel caixa"><h2 id="vr-titulo">🔄 VIRADA DE ANO</h2>
-    <div id="vr-corpo"><div class="carregando">LOADING…</div></div>
+  el.innerHTML = `<div class="panel caixa"><h2 id="vr-titulo">🔄 Virada de ano</h2>
+    <div id="vr-corpo"><div class="carregando">Carregando…</div></div>
     <p class="aviso-pagina" id="vr-aviso" aria-live="polite"></p></div>`;
   el.addEventListener('click', (ev) => {
     const b = ev.target.closest('button');

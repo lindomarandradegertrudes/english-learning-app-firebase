@@ -33,7 +33,7 @@ const seloNivel = (nivel) => (nivel
 // ---------- Visão geral ----------
 
 async function carregarResumo() {
-  $('gr-tabela').innerHTML = '<div class="carregando">LOADING…</div>';
+  $('gr-tabela').innerHTML = '<div class="carregando">Carregando…</div>';
   let resumo;
   try { resumo = await chamar('profGruposResumo', $('gr-mes').value || mesHoje()); } catch (e) {
     $('gr-tabela').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
@@ -47,7 +47,7 @@ async function carregarResumo() {
         : t.ultimoMes ? `<span class="situacao">Pendente</span> <span class="pt">em vigor: grupos de ${mesBr(t.ultimoMes)}</span>`
           : '<span class="pt">Sem grupos</span>'}</td>
       <td class="acoes"><button class="btn" type="button" data-abrir-turma="${esc(t.turma)}">Abrir</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="vazio">Nenhum aluno ainda. Importe a lista na aba ALUNOS.</p>';
+    : '<p class="vazio">Nenhum aluno ainda. Importe a lista na aba Alunos.</p>';
 }
 
 // ---------- Turma ----------
@@ -199,10 +199,10 @@ function imprimir() {
 
 export function montarGrupos(el) {
   el.innerHTML = `
-    <div class="panel caixa" id="gr-geral"><h2>GRUPOS DO MÊS</h2>
+    <div class="panel caixa" id="gr-geral"><h2>Grupos do mês</h2>
       <p class="linha-turma"><label>Mês <input class="filtro" type="month" id="gr-mes"></label>
         <span class="pt">Os alunos veem sempre os grupos mais recentes da turma (só os nomes dos colegas).</span></p>
-      <div id="gr-tabela"><div class="carregando">LOADING…</div></div>
+      <div id="gr-tabela"><div class="carregando">Carregando…</div></div>
     </div>
     <div id="gr-turma" hidden>
       <div class="panel caixa">
@@ -214,11 +214,11 @@ export function montarGrupos(el) {
           <button class="btn" type="button" id="gr-sugerir">✨ Gerar sugestão</button>
           <button class="btn alt" type="button" id="gr-manter">Manter grupos atuais neste mês</button>
           <span class="espaco"></span><span class="pt" id="gr-estado"></span>
-          <button class="btn" type="button" id="gr-aplicar">APLICAR GRUPOS</button></p>
+          <button class="btn" type="button" id="gr-aplicar">Aplicar grupos</button></p>
         <div class="aviso-pagina" id="aviso-grupos" aria-live="polite"></div>
       </div>
       <div id="gr-grupos" class="grupos-grade"></div>
-      <div class="panel caixa" id="gr-fora-box"><h2>FORA DOS GRUPOS</h2>
+      <div class="panel caixa" id="gr-fora-box"><h2>Fora dos grupos</h2>
         <p class="pt">Alunos sem nenhuma avaliação aguardam o teste (a sugestão não os inclui). Quem já foi avaliado e ainda não está num grupo também aparece aqui: use "Mover para…" para encaixar.</p>
         <div id="gr-fora"></div></div>
     </div>`;
