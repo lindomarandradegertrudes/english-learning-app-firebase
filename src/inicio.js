@@ -205,7 +205,8 @@ Está certo?`)) return;
   $('conteudo').innerHTML = '<div class="carregando">Loading…</div>';
   try {
     const [r, qs, ts, dia, grupo, reforco] = await Promise.all([chamar('alunoListarCasos'), chamar('alunoListarQuestionarios').catch(() => []), chamar('alunoListarTdas').catch(() => []), chamar('alunoDiarias').catch(() => null), chamar('alunoMeuGrupo').catch(() => null), chamar('alunoMeuReforco').catch(() => null)]);
-    if (r.equipe) { location.replace('./professor.html'); return; } // equipe diretiva: vai direto ao painel (só ver)
+    // Professor e equipe diretiva vão direto ao painel (no Aluno teste o app trata o professor como aluno, e a página abre normal).
+    if (r.equipe || r.professor) { location.replace('./professor.html'); return; }
     desenhar(r, qs, ts, dia, grupo, reforco);
   } catch (e) {
     if (e.codigo === 'semCadastro') { cadastro(); return; }
