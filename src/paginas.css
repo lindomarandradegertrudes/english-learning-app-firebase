@@ -235,3 +235,13 @@ select.filtro.mini { font-size: .8rem; padding: 2px 4px; border-width: 2px; }
   #impressao-rel * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .degrau-titulo { margin: 14px 0 6px; font-size: 1.05rem; }
+/* Ciclos (aba CASOS) */
+.ci-chip { display: inline-block; border: 2px solid var(--ink); border-radius: 999px; padding: 0 8px; margin: 2px; font-size: .85rem; background: var(--panel); }
+.ci-form, .ci-res { border: 2px dashed var(--ink); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.ci-form h3, .ci-res h3 { margin: 4px 0 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ci-marca { display: inline-flex; gap: 6px; align-items: center; margin: 3px 14px 3px 0; }
+.ci-casos .ci-marca { display: flex; }
+/* Ciclos (tela do aluno) */
+.ciclo-topo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 6px 0 8px; }
+.ciclo-topo .vencido { color: #c0392b; font-weight: 700; }
+.ciclo-media { margin: 10px 0 0; }

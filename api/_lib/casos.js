@@ -17,6 +17,7 @@ import { abrirTreinoRec, exigirRecLiberada } from './treinos-rec.js';
 import { fichasLidasDe } from './fichas.js';
 import { camposMissao, agruparMissoes, degrauDoAluno, versaoPara } from './degraus.js';
 import { nivelDoAluno, calcularNiveis } from './questionarios.js';
+import { ciclosDaTurma, cicloLibera, atualizarNotasDoAluno, prazoDoAluno, dentroDoPrazo, notaDoCiclo, hojeIso } from './ciclos.js';
 
 const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 
@@ -94,7 +95,7 @@ const jogadasDoAluno = async (email) => (await db().collection('jogadas').where(
 const CAMPOS_LISTA = ['id', 'serie', 'mes', 'titulo', 'status', 'numero', 'travas', 'missao', 'degrau', 'ordem', 'tema'];
 
 /** Casos para as listas (sem o JSON). Casos importados antes dos degraus ganham missao/degrau na 1ª leitura. */
-async function casosDaLista() {
+export async function casosDaLista() {
   const docs = (await db().collection('casos').select(...CAMPOS_LISTA).get()).docs;
   const faltam = docs.filter((d) => d.get('missao') === undefined);
   const extra = {};
@@ -133,23 +134,37 @@ export async function alunoListarCasos(eu) {
   const ordem = (a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo) || a.degrau - b.degrau;
   const base = { professor: eu.professor, email: eu.email, nome: eu.nome || '', turma: eu.turma || '' };
   if (eu.professor) {
-    return { ...base, degrau: null, casos: daSerie.map((c) => {
+    return { ...base, degrau: null, ciclos: [], casos: daSerie.map((c) => {
       const m = minhas.filter((j) => j.casoId === c.id).sort((a, b) => a.numero - b.numero);
       return item(c, m[0], m.length);
     }).sort(ordem) };
   }
-  const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, minhas);
-  return { ...base, degrau, casos: agruparMissoes(daSerie).map((m) => {
+  const [{ degrau, primeiras }, abertos] = await Promise.all([degrauEPrimeiras(eu.email, todos, minhas), ciclosDaTurma(eu.turma, true)]);
+  const contar = (id) => minhas.filter((j) => j.casoId === id).length;
+  // Ciclos abertos da turma: os casos aparecem mesmo em Rascunho e valem nota.
+  const todasDaSerie = new Map(agruparMissoes(todos.filter((c) => daMinhaSerie(eu, c.serie))).map((m) => [m.missao, m]));
+  const ciclos = abertos.sort((a, b) => a.prazo.localeCompare(b.prazo)).map((ci) => {
+    const prazo = prazoDoAluno(ci, eu.email);
+    const itens = ci.missoes.filter((k) => todasDaSerie.has(k)).map((k) => {
+      const v = versaoPara(todasDaSerie.get(k).versoes, primeiras, degrau);
+      const it = item(v.caso, v.jogada, contar(v.caso.id));
+      it.noPrazo = !!(v.jogada && v.jogada.status === 'concluido' && dentroDoPrazo(v.jogada.concluidoEm, prazo));
+      return it;
+    });
+    return { id: ci.id, titulo: ci.titulo, prazo, vencido: hojeIso() > prazo, missoes: itens, nota: notaDoCiclo(itens) };
+  });
+  const noCiclo = new Set(ciclos.flatMap((ci) => ci.missoes.map((m) => m.missao)));
+  return { ...base, degrau, ciclos, casos: agruparMissoes(daSerie).filter((m) => !noCiclo.has(m.missao)).map((m) => {
     const v = versaoPara(m.versoes, primeiras, degrau);
-    return item(v.caso, v.jogada, minhas.filter((j) => j.casoId === v.caso.id).length);
+    return item(v.caso, v.jogada, contar(v.caso.id));
   }).sort(ordem) };
 }
 
 /** Para o aluno: se o caso é uma versão de missão, abre a que ele já começou ou a do degrau dele. */
-async function versaoDoAluno(eu, caso, todas) {
+async function versaoDoAluno(eu, caso, todas, peloCiclo) {
   if (!caso.dados.missao) return caso;
   const versoes = (await db().collection('casos').where('missao', '==', String(caso.dados.missao)).select(...CAMPOS_LISTA).get())
-    .docs.map((d) => d.data()).filter((c) => c.status === 'aberto' || c.id === caso.id);
+    .docs.map((d) => d.data()).filter((c) => (peloCiclo ? c.status !== 'rec' : c.status === 'aberto') || c.id === caso.id);
   if (versoes.length < 2) return caso;
   const todos = await casosDaLista();
   const { degrau, primeiras } = await degrauEPrimeiras(eu.email, todos, todas);
@@ -160,8 +175,9 @@ async function versaoDoAluno(eu, caso, todas) {
 export async function alunoAbrirCaso(eu, id) {
   let [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
   const rec = caso.dados.recuperacao ? await abrirTreinoRec(caso, eu, eu.professor ? [] : await fichasLidasDe(eu.email)) : null;
-  if (!rec && !eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
-  if (!rec && !eu.professor) caso = await versaoDoAluno(eu, caso, todas);
+  const peloCiclo = !rec && !eu.professor && daMinhaSerie(eu, caso.serie) && await cicloLibera(eu, caso.dados.missao || caso.id);
+  if (!rec && !eu.professor && !peloCiclo && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
+  if (!rec && !eu.professor) caso = await versaoDoAluno(eu, caso, todas, peloCiclo);
   const minhas = todas.filter((j) => j.casoId === caso.id).sort((a, b) => b.numero - a.numero);
   const j = minhas[0] ? jogadaDoDoc(minhas[0]) : await criarJogada(caso, eu, 1);
   const concluidos = todas.filter((x) => Number(x.numero) === 1 && x.status === 'concluido').length;
@@ -174,7 +190,9 @@ export async function alunoAbrirCaso(eu, id) {
 
 /** Confere um cadeado. Resposta incompleta não custa pontos. Mesmo pedido repetido (queda de conexão) não cobra duas vezes. */
 export async function alunoVerificar(eu, jogadaId, indice, respostas, pedido) {
-  return db().runTransaction(async (tx) => {
+  let concluiu = null;
+  const res = await db().runTransaction(async (tx) => {
+    concluiu = null;
     const { ref, j, caso } = await minhaJogada(tx, eu, jogadaId);
     indice = Number(indice);
     pedido = pedido ? String(pedido).slice(0, 40) : '';
@@ -201,10 +219,16 @@ export async function alunoVerificar(eu, jogadaId, indice, respostas, pedido) {
       if (t.erros >= MAX_ERROS) { t.pontos = 0; t.aberta = true; t.revelada = true; resultado = 'revelado'; } else resultado = 'errado';
     }
     if (t.aberta) avancar_(j);
+    if (j.status === 'concluido' && j.numero === 1 && !caso.dados.recuperacao) concluiu = caso;
     if (pedido) j.estado.ultimoPedido = { id: pedido, resultado, msg: r.msg || '' };
     tx.update(ref, camposJogada(j));
     return { resultado, msg: r.msg || '', jogada: visaoJogada_(caso, j) };
   });
+  // 1ª jogada concluída: atualiza a nota dos ciclos abertos da turma (se falhar, é refeita no fechamento do ciclo).
+  if (concluiu && !eu.professor) {
+    try { await atualizarNotasDoAluno(eu, concluiu.dados.missao || concluiu.id); } catch (e) { console.error('nota do ciclo', e); }
+  }
+  return res;
 }
 
 export async function alunoDica(eu, jogadaId, indice) {
@@ -241,7 +265,7 @@ export async function alunoEnviarFinal(eu, jogadaId, texto) {
 export async function alunoNovaJogada(eu, id) {
   const [caso, todas] = await Promise.all([lerCaso(id), jogadasDoAluno(eu.email)]);
   if (caso.dados.recuperacao && !eu.professor) throw erro('Na recuperação, a 2ª tentativa é montada sozinha: toque em "NEXT".');
-  if (!eu.professor && (caso.status !== 'aberto' || !daMinhaSerie(eu, caso.serie))) throw erro('Este caso não está disponível agora.');
+  if (!eu.professor && (!daMinhaSerie(eu, caso.serie) || (caso.status !== 'aberto' && !await cicloLibera(eu, caso.dados.missao || caso.id)))) throw erro('Este caso não está disponível agora.');
   const minhas = todas.filter((j) => j.casoId === caso.id);
   if (!eu.professor && minhas.some((j) => j.status === 'andamento')) throw erro('Termine a jogada atual primeiro.');
   const numero = minhas.reduce((m, j) => Math.max(m, Number(j.numero) || 0), 0) + 1;

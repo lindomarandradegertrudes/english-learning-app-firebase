@@ -77,20 +77,41 @@ function atividades(qs, ts) {
       <span class="info">${q.total} questões${q.ate ? ' · aberto até ' + esc(q.ate) : ''}</span></a>`).join('')}</div>` + blocoTdas(ts);
 }
 
+const estrelasDe = (n) => (n ? `<span class="estrelas" title="Degrau ${n}">${'★'.repeat(n) + '☆'.repeat(3 - n)}</span> · ` : '');
+const dataCurta = (iso) => { const [, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}` : ''; };
+
+/** Cartão de um caso (missão) na versão do aluno. */
+function cartaoCaso(c, r, extra) {
+  return `<a class="panel missao" href="./caso.html?caso=${encodeURIComponent(c.id)}">
+        ${selo(c)}<b>${esc(c.titulo)}</b>
+        <span class="info">${estrelasDe(c.degrau)}${c.numero ? 'Case ' + esc(c.numero) + ' · ' : ''}${c.travas} locks${r.professor && c.status !== 'aberto' ? ' · <i>rascunho</i>' : ''}${extra || ''}</span>
+      </a>`;
+}
+
+/** Ciclos abertos da turma: os casos que valem nota, com o prazo e a média parcial. */
+function blocoCiclos(cs, r) {
+  if (!cs || !cs.length) return '';
+  return cs.map((ci) => {
+    const completo = ci.missoes.length && ci.missoes.every((c) => c.noPrazo);
+    return `<h2 class="serie-titulo">📅 ${esc(ci.titulo)}</h2>
+    <div class="ciclo-topo"><span class="${ci.vencido ? 'vencido' : ''}">${ci.vencido ? 'prazo encerrado em ' : 'até '}${dataCurta(ci.prazo)}</span><span>· vale nota</span></div>
+    <div class="missoes">${ci.missoes.map((c) => cartaoCaso(c, r, c.situacao === 'concluido' && !c.noPrazo ? ' · ⏰ depois do prazo' : '')).join('')}</div>
+    <p class="panel caixa ciclo-media">Média do ciclo: <b>${ci.nota != null ? String(ci.nota).replace('.', ',') + ' pontos' : '—'}</b>
+      <span class="pt">· ${completo ? 'ciclo concluído! 🎉' : 'parcial: conclua todos os casos até o prazo (os que faltarem valem 0)'}</span></p>`;
+  }).join('');
+}
+
 function desenhar(r, qs, ts, dia, grupo) {
   if (r.professor) mostrarConta({ email: r.email }, ' · <a href="./professor.html">Painel do professor</a>');
   else if (r.nome) mostrarConta({ email: r.nome + (r.turma ? ' · ' + r.turma : '') });
-  if (!r.casos.length) {
+  const ciclos = blocoCiclos(r.ciclos, r);
+  if (!r.casos.length && !ciclos) {
     $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + `<div class="panel caixa vazio"><h2>NO MISSIONS YET</h2><p>Nenhum caso aberto agora. Aguarde o professor liberar.</p></div>`;
     return;
   }
   const series = [...new Set(r.casos.map((c) => c.serie))];
-  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}</h2>
-    <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => `
-      <a class="panel missao" href="./caso.html?caso=${encodeURIComponent(c.id)}">
-        ${selo(c)}<b>${esc(c.titulo)}</b>
-        <span class="info">${c.degrau ? `<span class="estrelas" title="Degrau ${c.degrau}">${'★'.repeat(c.degrau) + '☆'.repeat(3 - c.degrau)}</span> · ` : ''}${c.numero ? 'Case ' + esc(c.numero) + ' · ' : ''}${c.travas} locks${r.professor && c.status !== 'aberto' ? ' · <i>rascunho</i>' : ''}</span>
-      </a>`).join('')}</div>`).join('');
+  $('conteudo').innerHTML = atividades(qs, ts) + cartaoDiarias(dia) + cartaoGrupo(grupo) + ciclos + series.map((s) => `<h2 class="serie-titulo"><span class="serie-num">${esc(s === 'todas' ? 'Todas as séries' : s + ' ano')}</span> · ${esc(SAGAS[s] || '')}${ciclos ? ' <span class="pt">· treino livre, sem nota</span>' : ''}</h2>
+    <div class="missoes">${r.casos.filter((c) => c.serie === s).map((c) => cartaoCaso(c, r)).join('')}</div>`).join('');
 }
 
 (async () => {

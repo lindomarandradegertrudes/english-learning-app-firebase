@@ -8,6 +8,7 @@
 import { db, erro } from './base.js';
 import { NIVEIS, calcularNiveis, nivelDe, lerFaixas } from './questionarios.js';
 import { jogadasDosTreinos, resumoTreinos, textoTreinos } from './treinos-rec.js';
+import { ciclosComoAvaliacoes } from './ciclos.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const ehTeste = (a) => /teste/i.test((a && a.nome) || '');
@@ -30,14 +31,15 @@ function rDoDoc(d) {
 
 /** Tudo o que os relatórios usam, já sem os alunos de teste. */
 async function contexto() {
-  const [al, qs, rs, niv] = await Promise.all([
-    db().collection('alunos').get(), db().collection('questionarios').get(), db().collection('respostas').get(), calcularNiveis(),
+  const [al, qs, rs, niv, ciclos] = await Promise.all([
+    db().collection('alunos').get(), db().collection('questionarios').get(), db().collection('respostas').get(), calcularNiveis(), ciclosComoAvaliacoes(),
   ]);
   const alunos = al.docs.map((d) => d.data()).filter((a) => !ehTeste(a));
   const reais = new Set(alunos.map((a) => a.email));
   return {
     alunos, niveis: niv.niveis, faixas: niv.faixas,
-    questionarios: qs.docs.map((d) => qDoDoc(d.data())),
+    // Os ciclos de jogos entram como avaliações "Jogos" (igual ao app atual).
+    questionarios: qs.docs.map((d) => qDoDoc(d.data())).concat(ciclos),
     respostas: rs.docs.map((d) => rDoDoc(d.data())).filter((r) => reais.has(r.email) && typeof r.percentual === 'number'),
   };
 }
@@ -110,12 +112,12 @@ export async function profRelatorioGeral(eu) {
 export async function profEvolucaoAluno(eu, email) {
   exigirProfessor(eu);
   email = String(email || '').toLowerCase();
-  const [a, qs, rs, faixas] = await Promise.all([
+  const [a, qs, rs, faixas, ciclos] = await Promise.all([
     db().collection('alunos').doc(email).get(), db().collection('questionarios').get(),
-    db().collection('respostas').where('email', '==', email).get(), lerFaixas(),
+    db().collection('respostas').where('email', '==', email).get(), lerFaixas(), ciclosComoAvaliacoes(),
   ]);
   if (!a.exists) throw erro('Aluno não encontrado.');
-  const porId = Object.fromEntries(qs.docs.map((d) => [d.id, qDoDoc(d.data())]));
+  const porId = Object.fromEntries(qs.docs.map((d) => qDoDoc(d.data())).concat(ciclos).map((q) => [q.id, q]));
   const respostas = rs.docs.map((d) => rDoDoc(d.data())).filter((r) => porId[r.questionarioId] && typeof r.percentual === 'number')
     .sort((x, y) => porId[x.questionarioId].mes.localeCompare(porId[y.questionarioId].mes)
       || ((quando(x.respondidoEm) || 0) - (quando(y.respondidoEm) || 0)));

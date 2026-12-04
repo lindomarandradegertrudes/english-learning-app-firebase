@@ -6,6 +6,7 @@ import { montarDiarias, abrirDiarias } from './prof-diarias.js';
 import { montarGrupos, abrirGrupos } from './prof-grupos.js';
 import { montarHabilidades, abrirHabilidades } from './prof-habilidades.js';
 import { montarRelatorios, abrirRelatorios } from './prof-relatorios.js';
+import { montarCiclos } from './prof-ciclos.js';
 
 let casos = [];
 let alunos = [];
@@ -137,6 +138,7 @@ function mostrarAba(qual) {
       <div class="aviso-pagina" id="aviso-faixas" aria-live="polite"></div></div>
     </div>
     <div id="aba-casos">
+    <div id="ciclos-area"></div>
     <div class="panel caixa">
       <h2>IMPORTAR CASOS</h2>
       <p>Cole o JSON de um ou mais casos (o mesmo formato do app atual). Caso com o mesmo <b>id</b> é substituído e mantém a situação.</p>
@@ -190,7 +192,7 @@ function mostrarAba(qual) {
     acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Aluno tirado da lista.', false, 'aviso-alunos'); }, 'aviso-alunos');
   });
 
-  try { casos = await chamar('profListarCasos'); desenharLista(); } catch (e) {
+  try { casos = await chamar('profListarCasos'); desenharLista(); montarCiclos($('ciclos-area'), () => casos); } catch (e) {
     $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
     return;
   }

@@ -16,6 +16,7 @@ import { carregarExtras } from './_lib/habilidades.js';
 import * as fichas from './_lib/fichas.js';
 import * as treinosRec from './_lib/treinos-rec.js';
 import * as relatorios from './_lib/relatorios.js';
+import * as ciclos from './_lib/ciclos.js';
 
 const ACOES = {
   alunoListarCasos: casos.alunoListarCasos,
@@ -32,6 +33,12 @@ const ACOES = {
   profExcluirMissao: casos.profExcluirMissao,
   profResultadosCaso: casos.profResultadosCaso,
   profZerarJogadas: casos.profZerarJogadas,
+  profListarCiclos: ciclos.profListarCiclos,
+  profSalvarCiclo: ciclos.profSalvarCiclo,
+  profStatusCiclo: ciclos.profStatusCiclo,
+  profExcluirCiclo: ciclos.profExcluirCiclo,
+  profProrrogarCiclo: ciclos.profProrrogarCiclo,
+  profResultadosCiclo: ciclos.profResultadosCiclo,
   profListarAlunos: alunos.profListarAlunos,
   profImportarAlunos: alunos.profImportarAlunos,
   profExcluirAluno: alunos.profExcluirAluno,
