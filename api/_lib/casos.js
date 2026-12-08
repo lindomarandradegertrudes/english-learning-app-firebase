@@ -28,6 +28,8 @@ const MSG_FINAL = 'Obrigado! Sua frase foi enviada e o professor vai ler. 😊';
 // ---------- Casos (com cópia na memória do servidor por 20 s: cada cadeado não precisa reler o caso) ----------
 const MEMORIA = new Map();
 const MEMORIA_MS = 20000;
+let LISTA_CASOS = null;
+const LISTA_CASOS_MS = 60000;
 
 function casoDoDoc(d) {
   let dados = {};
@@ -103,6 +105,7 @@ const CAMPOS_LISTA = ['id', 'serie', 'mes', 'titulo', 'status', 'numero', 'trava
 
 /** Casos para as listas (sem o JSON). Casos importados antes dos degraus ganham missao/degrau na 1ª leitura. */
 export async function casosDaLista() {
+  if (LISTA_CASOS && LISTA_CASOS.ate > Date.now()) return LISTA_CASOS.casos;
   const docs = (await db().collection('casos').select(...CAMPOS_LISTA).get()).docs;
   const faltam = docs.filter((d) => d.get('missao') === undefined);
   const extra = {};
@@ -112,7 +115,9 @@ export async function casosDaLista() {
     cheios.forEach((s) => { const c = casoDoDoc(s.data()); extra[s.id] = camposMissao(c.dados, c.id); lote.update(s.ref, extra[s.id]); });
     await lote.commit();
   }
-  return docs.map((d) => ({ ...d.data(), ...(extra[d.id] || {}) })).filter((c) => !TREINOS.includes(c.status));
+  const casos = docs.map((d) => ({ ...d.data(), ...(extra[d.id] || {}) })).filter((c) => !TREINOS.includes(c.status));
+  LISTA_CASOS = { casos, ate: Date.now() + LISTA_CASOS_MS };
+  return casos;
 }
 
 /** Degrau atual do aluno e as 1ªs jogadas dele por caso. */
@@ -368,6 +373,7 @@ export async function profImportarCasos(eu, texto) {
     MEMORIA.delete(String(c.id));
   });
   await lote.commit();
+  LISTA_CASOS = null;
   return { importados: validos.length, casos: await profListarCasos(eu) };
 }
 
@@ -378,6 +384,7 @@ export async function profStatusCaso(eu, id, status) {
   if (!(await ref.get()).exists) throw erro('Caso não encontrado.');
   await ref.update({ status, atualizadoEm: new Date() });
   MEMORIA.delete(String(id));
+  LISTA_CASOS = null;
   return profListarCasos(eu);
 }
 
@@ -385,6 +392,7 @@ export async function profExcluirCaso(eu, id) {
   exigirProfessor(eu);
   await db().collection('casos').doc(String(id)).delete();
   MEMORIA.delete(String(id));
+  LISTA_CASOS = null;
   return profListarCasos(eu);
 }
 
@@ -402,6 +410,7 @@ export async function profStatusTrilha(eu, status) {
   const lote = db().batch();
   base.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
   await lote.commit();
+  LISTA_CASOS = null;
   return profListarCasos(eu);
 }
 
@@ -414,6 +423,7 @@ export async function profStatusMissao(eu, missao, status) {
   const lote = db().batch();
   versoes.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
   await lote.commit();
+  LISTA_CASOS = null;
   return profListarCasos(eu);
 }
 
@@ -424,6 +434,7 @@ export async function profExcluirMissao(eu, missao) {
   const lote = db().batch();
   versoes.forEach((c) => { lote.delete(db().collection('casos').doc(c.id)); MEMORIA.delete(c.id); });
   await lote.commit();
+  LISTA_CASOS = null;
   return profListarCasos(eu);
 }
 

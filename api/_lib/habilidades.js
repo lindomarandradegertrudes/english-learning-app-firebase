@@ -123,9 +123,9 @@ export const MAX_HABILIDADES_TDA = 3;
 const FIXAS = Object.fromEntries(Object.entries(HABILIDADES).map(([k, v]) => [k, v.slice()]));
 let extrasLidasEm = 0;
 
-/** Junta as habilidades novas ao catálogo (no fim da série). Relê no máximo a cada 60 s (ou já, com forcar). */
+/** Junta as habilidades novas ao catálogo (no fim da série). Relê no máximo a cada 5 min (ou já, com forcar). */
 export async function carregarExtras(forcar) {
-  if (!forcar && Date.now() - extrasLidasEm < 60000) return;
+  if (!forcar && Date.now() - extrasLidasEm < 300000) return;
   const s = await db().collection('habilidadesExtras').get();
   const porSerie = {};
   s.docs.forEach((d) => {

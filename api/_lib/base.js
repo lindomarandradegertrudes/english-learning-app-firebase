@@ -95,7 +95,7 @@ export async function quem(req, semCadastro) {
 }
 
 // ---------- Configurações do painel (config/painel): professores, equipe diretiva, Canva ----------
-// Cópia na memória por 60 s (cada clique não relê). Quem salva esquece a cópia deste servidor.
+// Cópia na memória por 5 min (dados administrativos mudam pouco). Quem salva esquece a cópia deste servidor.
 export const professoresFixos = () => lista(process.env.PROFESSORES);
 let PAINEL = null;
 export async function configPainel(forcar) {
@@ -107,7 +107,7 @@ export async function configPainel(forcar) {
     // Link de demonstração (modo Aluno teste): ligado (padrão) e e-mails extras autorizados (além de professores e equipe).
     demoLigado: d.demoLigado !== false, demo: lista((d.demo || []).join(',')),
   };
-  PAINEL = { v, ate: Date.now() + 60000 };
+  PAINEL = { v, ate: Date.now() + 300000 };
   return v;
 }
 export const esquecerConfigPainel = () => { PAINEL = null; };
@@ -130,10 +130,10 @@ export function comAlunoTeste(alunos, serie, temDados) {
 }
 
 // ---------- Lista de alunos (coleção "alunos", id = e-mail) ----------
-// Cópia na memória do servidor por 60 s: cada clique do aluno não precisa reler o cadastro.
+// Cópia na memória do servidor por 5 min: cada clique do aluno não precisa reler o cadastro.
 // Só guarda quem foi achado: aluno recém-colado na lista entra na hora.
 const ALUNOS = new Map();
-const ALUNOS_MS = 60000;
+const ALUNOS_MS = 300000;
 
 export async function buscarAluno(email) {
   const m = ALUNOS.get(email);
