@@ -303,41 +303,60 @@ function iniciarGrupo() {
   const g = grupoAtual();
   ultimaVersao = g.rascunho ? g.rascunho.atualizado_em : '';
   desenharVez();
-  let consultando = false;
+  let consultando = false, ultimaConsulta = 0;
+  const pararConsulta = () => { clearInterval(consulta); consulta = null; };
+  const acompanharVez = (estado) => {
+    if (estado && estado.vez && !estado.vez.minha && !document.hidden) {
+      if (!consulta) consulta = setInterval(consultar, 4000);
+    } else pararConsulta();
+  };
   const consultar = async () => {
     if (document.hidden || souEu() || !$('editor') || consultando) return;
     consultando = true;
+    ultimaConsulta = Date.now();
     try {
       const n = await chamar('alunoGrupoTda', t.id, modo, 'ver');
       if (!n) return;
       guardarGrupo(n);
       mostrarTextoDoGrupo(n);
       desenharVez();
+      acompanharVez(n);
     } catch (e) { /* tenta de novo na próxima */ }
     finally { consultando = false; }
   };
   const retomar = () => {
-    clearInterval(consulta);
-    if (!document.hidden) {
-      consultar();
-      consulta = setInterval(consultar, 4000);
-    }
+    pararConsulta();
+    if (!document.hidden) consultar();
   };
-  clearInterval(consulta);
+  pararConsulta();
   if (aoMudarVisibilidade) document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+  if (aoInteragir) {
+    document.removeEventListener('pointerdown', aoInteragir);
+    document.removeEventListener('keydown', aoInteragir);
+  }
   aoMudarVisibilidade = retomar;
   document.addEventListener('visibilitychange', aoMudarVisibilidade);
-  if (!document.hidden) consulta = setInterval(consultar, 4000);
+  aoInteragir = () => {
+    if (!document.hidden && !consulta && Date.now() - ultimaConsulta >= 15000) consultar();
+  };
+  document.addEventListener('pointerdown', aoInteragir);
+  document.addEventListener('keydown', aoInteragir);
+  acompanharVez(g);
 }
 
 // ---------- Formulário: rascunho, servidor, relógio ----------
-let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '', aoMudarVisibilidade = null;
+let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '', aoMudarVisibilidade = null, aoInteragir = null;
 const chaveLocal = () => 'rascunhoTda:' + t.id + (modo === 'reescrita' ? ':r' : '');
 function pararTudo() {
   clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
   clearInterval(consulta); clearTimeout(parado);
   if (aoMudarVisibilidade) document.removeEventListener('visibilitychange', aoMudarVisibilidade);
   aoMudarVisibilidade = null;
+  if (aoInteragir) {
+    document.removeEventListener('pointerdown', aoInteragir);
+    document.removeEventListener('keydown', aoInteragir);
+  }
+  aoInteragir = null;
   temporizadorServidor = null;
 }
 const conteudo = () => ({
