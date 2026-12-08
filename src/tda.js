@@ -303,9 +303,10 @@ function iniciarGrupo() {
   const g = grupoAtual();
   ultimaVersao = g.rascunho ? g.rascunho.atualizado_em : '';
   desenharVez();
-  clearInterval(consulta);
-  consulta = setInterval(async () => {
-    if (souEu() || !$('editor')) return;
+  let consultando = false;
+  const consultar = async () => {
+    if (document.hidden || souEu() || !$('editor') || consultando) return;
+    consultando = true;
     try {
       const n = await chamar('alunoGrupoTda', t.id, modo, 'ver');
       if (!n) return;
@@ -313,15 +314,30 @@ function iniciarGrupo() {
       mostrarTextoDoGrupo(n);
       desenharVez();
     } catch (e) { /* tenta de novo na próxima */ }
-  }, 4000);
+    finally { consultando = false; }
+  };
+  const retomar = () => {
+    clearInterval(consulta);
+    if (!document.hidden) {
+      consultar();
+      consulta = setInterval(consultar, 4000);
+    }
+  };
+  clearInterval(consulta);
+  if (aoMudarVisibilidade) document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+  aoMudarVisibilidade = retomar;
+  document.addEventListener('visibilitychange', aoMudarVisibilidade);
+  if (!document.hidden) consulta = setInterval(consultar, 4000);
 }
 
 // ---------- Formulário: rascunho, servidor, relógio ----------
-let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '';
+let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultimoSalvo = '', aoMudarVisibilidade = null;
 const chaveLocal = () => 'rascunhoTda:' + t.id + (modo === 'reescrita' ? ':r' : '');
 function pararTudo() {
   clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
   clearInterval(consulta); clearTimeout(parado);
+  if (aoMudarVisibilidade) document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+  aoMudarVisibilidade = null;
   temporizadorServidor = null;
 }
 const conteudo = () => ({
