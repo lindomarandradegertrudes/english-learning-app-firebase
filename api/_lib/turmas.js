@@ -8,7 +8,7 @@
  *   turmas/{turma}  { turma, serie, criadaEm }
  */
 import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
-import { formatarNome, formatarTurma, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas } from './alunos.js';
+import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas } from './alunos.js';
 import { calcularNiveis, NIVEIS } from './questionarios.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
@@ -32,10 +32,12 @@ export async function emLotes(ops) {
 /** Resumo da aba Turmas: por série, cada turma com o nº de alunos e quantos em cada nível. */
 export async function profTurmas(eu) {
   exigirProfessor(eu);
-  const [turmas, alunos, n, aberto, docs] = await Promise.all([listarTurmas(true), db().collection('alunos').select('turma', 'nome').get(), calcularNiveis(), cadastroAberto(),
+  const [alunos, n, aberto, docs] = await Promise.all([db().collection('alunos').select('turma', 'nome').get(), calcularNiveis(), cadastroAberto(),
     db().collection('turmas').select().get()]);
   // Turmas que só existiam pelos alunos (ex.: vindas da importação) ganham o registro próprio.
   const comDoc = new Set(docs.docs.map((d) => d.id));
+  const turmas = combinarTurmas(alunos.docs.map((d) => d.get('turma')), docs.docs.map((d) => d.id));
+  cachearTurmas(turmas);
   await garantirTurmas(turmas.filter((t) => !comDoc.has(t)));
   const res = turmas.map((t) => ({ turma: t, serie: t.slice(0, 2), total: 0, niveis: Object.fromEntries(NIVEIS.map((x) => [x, 0])), semNivel: 0 }));
   const por = Object.fromEntries(res.map((t) => [t.turma, t]));

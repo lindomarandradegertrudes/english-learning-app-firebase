@@ -29,6 +29,11 @@ export function formatarTurma(t) {
   return m ? m[1] + 'º' + m[2].toUpperCase() : '';
 }
 
+export function combinarTurmas(turmasAlunos, turmasRegistradas) {
+  return [...new Set((turmasAlunos || []).map(formatarTurma).concat((turmasRegistradas || []).map(formatarTurma)).filter(Boolean))]
+    .sort((x, y) => x.localeCompare(y));
+}
+
 /**
  * Lê a lista colada: uma pessoa por linha, separada por Tab (copiar da planilha), ponto e vírgula ou vírgula.
  * Sem separador, aceita "Nome Sobrenome email@escola 6ºA". Cabeçalho e linhas vazias são pulados.
@@ -85,7 +90,11 @@ export async function cadastroAberto() {
 /** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
-  const [alunos, n, aberto, turmas] = await Promise.all([lista(), calcularNiveis(), cadastroAberto(), listarTurmas(true)]);
+  const [alunos, n, aberto, docsTurmas] = await Promise.all([
+    lista(), calcularNiveis(), cadastroAberto(), db().collection('turmas').select().get(),
+  ]);
+  const turmas = combinarTurmas(alunos.map((a) => a.turma), docsTurmas.docs.map((d) => d.id));
+  cachearTurmas(turmas);
   return {
     faixas: n.faixas,
     cadastroAberto: aberto,
@@ -134,12 +143,15 @@ export async function profExcluirAluno(eu, email) {
  * Cópia de 60 s para o cadastro pelo link; a aba Turmas lê sempre (forcar).
  */
 let turmasCache = null;
+export function cachearTurmas(turmas) {
+  turmasCache = { turmas, ate: Date.now() + 60000 };
+}
+
 export async function listarTurmas(forcar) {
   if (!forcar && turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
   const [a, t] = await Promise.all([db().collection('alunos').select('turma').get(), db().collection('turmas').select().get()]);
-  const turmas = [...new Set(a.docs.map((d) => formatarTurma(d.get('turma'))).concat(t.docs.map((d) => formatarTurma(d.id))).filter(Boolean))]
-    .sort((x, y) => x.localeCompare(y));
-  turmasCache = { turmas, ate: Date.now() + 60000 };
+  const turmas = combinarTurmas(a.docs.map((d) => d.get('turma')), t.docs.map((d) => d.id));
+  cachearTurmas(turmas);
   return turmas;
 }
 export const esquecerTurmas = () => { turmasCache = null; };
