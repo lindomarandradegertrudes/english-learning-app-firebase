@@ -166,11 +166,78 @@ function mostrarAba(qual, so) {
   if (qual === 'questionarios') abrirQuestionarios(so);
   if (qual === 'diarias') abrirDiarias();
   if (qual === 'grupos') abrirGrupos();
+  if (qual === 'jogos') abrirJogos();
   if (qual === 'habilidades') abrirHabilidades();
   if (qual === 'relatorios') abrirRelatorios();
   if (qual === 'reljogos') abrirRelJogos();
   if (qual === 'config') abrirConfig();
   if (qual === 'alunoteste') abrirAlunoTeste();
+}
+
+async function abrirJogos() {
+  if (abrirJogos.carregando || abrirJogos.feito) return;
+  abrirJogos.carregando = true;
+  try {
+    casos = await chamar('profListarCasos');
+    desenharLista();
+    desenharTrilha();
+    montarCiclos($('ciclos-area'), () => casos);
+    if (!equipe) montarGerador($('gerador-area'), (lista) => { casos = lista; desenharLista(); desenharTrilha(); });
+
+    $('importar').onclick = () => acao($('importar'), async () => {
+      const texto = $('json').value.trim();
+      if (!texto) { aviso('Cole o JSON primeiro.', true); return; }
+      const r = await chamar('profImportarCasos', texto);
+      casos = r.casos;
+      desenharLista();
+      desenharTrilha();
+      $('json').value = '';
+      aviso(r.importados === 1 ? '✅ 1 caso importado (fica como rascunho até você abrir).' : `✅ ${r.importados} casos importados (ficam como rascunho até você abrir).`);
+    });
+
+    $('carregar-ano').onclick = () => acao($('carregar-ano'), async () => {
+      aviso('Carregando os casos do ano… pode levar alguns segundos.', false, 'aviso-ano');
+      const r = await chamar('profCarregarCasosAno');
+      casos = r.casos;
+      desenharLista();
+      aviso(`✅ ${r.missoes} casos do ano carregados (${r.importados} versões) e ${r.exercicios} exercícios curtos no banco das habilidades. Os novos ficam em Rascunho: teste com ▶ e clique em Abrir.`, false, 'aviso-ano');
+    }, 'aviso-ano');
+    $('trilha-carregar').onclick = () => acao($('trilha-carregar'), async () => {
+      const r = await chamar('profCarregarTrilhaBase');
+      casos = r.casos;
+      desenharTrilha();
+      aviso('✅ Trilha Base carregada (9 missões). As novas ficam em Rascunho: clique em "Abrir a trilha inteira" para liberar aos alunos.', false, 'aviso-trilha');
+    }, 'aviso-trilha');
+    $('trilha-abrir').onclick = () => acao($('trilha-abrir'), async () => {
+      const para = $('trilha-abrir').dataset.para;
+      casos = await chamar('profStatusTrilha', para);
+      desenharTrilha();
+      aviso(para === 'aberto' ? '✅ Trilha Base aberta para todas as turmas.' : 'Trilha Base fechada (os alunos não a veem mais).', false, 'aviso-trilha');
+    }, 'aviso-trilha');
+    $('trilha').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-status]');
+      if (b) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharTrilha(); aviso('', false, 'aviso-trilha'); }, 'aviso-trilha');
+    });
+
+    $('lista').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.status) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharLista(); aviso(''); });
+      if (b.dataset.excluir) {
+        const m = missoes().find((x) => x.missao === b.dataset.excluir);
+        const n = m ? m.versoes.length : 1;
+        if (!confirm(`Excluir o caso "${m ? m.titulo : b.dataset.excluir}"${n > 1 ? ` (as ${n} versões)` : ''}? As jogadas dos alunos continuam guardadas.`)) return;
+        acao(b, async () => { casos = await chamar('profExcluirMissao', b.dataset.excluir); desenharLista(); aviso('Caso excluído.'); });
+      }
+    });
+    abrirJogos.feito = true;
+  } catch (e) {
+    $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
+    $('trilha').innerHTML = '';
+    $('trilha-carregar').hidden = true;
+  } finally {
+    abrirJogos.carregando = false;
+  }
 }
 
 (async () => {
@@ -314,60 +381,4 @@ function mostrarAba(qual, so) {
     acao(b, async () => { receberAlunos(await chamar('profExcluirAluno', b.dataset.excluirAluno)); aviso('Saída registrada.', false, 'aviso-lista-alunos'); }, 'aviso-lista-alunos');
   });
 
-  try {
-    casos = await chamar('profListarCasos'); desenharLista(); desenharTrilha(); montarCiclos($('ciclos-area'), () => casos);
-    if (!equipe) montarGerador($('gerador-area'), (lista) => { casos = lista; desenharLista(); desenharTrilha(); });
-  } catch (e) {
-    $('lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
-    $('trilha').innerHTML = '';
-    $('trilha-carregar').hidden = true;
-    return;
-  }
-
-  $('importar').onclick = () => acao($('importar'), async () => {
-    const texto = $('json').value.trim();
-    if (!texto) { aviso('Cole o JSON primeiro.', true); return; }
-    const r = await chamar('profImportarCasos', texto);
-    casos = r.casos;
-    desenharLista();
-    desenharTrilha();
-    $('json').value = '';
-    aviso(r.importados === 1 ? '✅ 1 caso importado (fica como rascunho até você abrir).' : `✅ ${r.importados} casos importados (ficam como rascunho até você abrir).`);
-  });
-
-  $('carregar-ano').onclick = () => acao($('carregar-ano'), async () => {
-    aviso('Carregando os casos do ano… pode levar alguns segundos.', false, 'aviso-ano');
-    const r = await chamar('profCarregarCasosAno');
-    casos = r.casos;
-    desenharLista();
-    aviso(`✅ ${r.missoes} casos do ano carregados (${r.importados} versões) e ${r.exercicios} exercícios curtos no banco das habilidades. Os novos ficam em Rascunho: teste com ▶ e clique em Abrir.`, false, 'aviso-ano');
-  }, 'aviso-ano');
-  $('trilha-carregar').onclick = () => acao($('trilha-carregar'), async () => {
-    const r = await chamar('profCarregarTrilhaBase');
-    casos = r.casos;
-    desenharTrilha();
-    aviso('✅ Trilha Base carregada (9 missões). As novas ficam em Rascunho: clique em "Abrir a trilha inteira" para liberar aos alunos.', false, 'aviso-trilha');
-  }, 'aviso-trilha');
-  $('trilha-abrir').onclick = () => acao($('trilha-abrir'), async () => {
-    const para = $('trilha-abrir').dataset.para;
-    casos = await chamar('profStatusTrilha', para);
-    desenharTrilha();
-    aviso(para === 'aberto' ? '✅ Trilha Base aberta para todas as turmas.' : 'Trilha Base fechada (os alunos não a veem mais).', false, 'aviso-trilha');
-  }, 'aviso-trilha');
-  $('trilha').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-status]');
-    if (b) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharTrilha(); aviso('', false, 'aviso-trilha'); }, 'aviso-trilha');
-  });
-
-  $('lista').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.status) acao(b, async () => { casos = await chamar('profStatusMissao', b.dataset.status, b.dataset.para); desenharLista(); aviso(''); });
-    if (b.dataset.excluir) {
-      const m = missoes().find((x) => x.missao === b.dataset.excluir);
-      const n = m ? m.versoes.length : 1;
-      if (!confirm(`Excluir o caso "${m ? m.titulo : b.dataset.excluir}"${n > 1 ? ` (as ${n} versões)` : ''}? As jogadas dos alunos continuam guardadas.`)) return;
-      acao(b, async () => { casos = await chamar('profExcluirMissao', b.dataset.excluir); desenharLista(); aviso('Caso excluído.'); });
-    }
-  });
 })();
