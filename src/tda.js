@@ -242,7 +242,8 @@ function desenhar(extraTopo) {
 }
 
 // ---------- TDA em grupo: a vez de escrever ----------
-let consulta = null, parado = null, ultimaVersao = '';
+let consulta = null, parado = null, ultimaVersao = '', acompanharGrupo = null;
+const CONSULTA_RAPIDA_MS = 4000, CONSULTA_OCIOSA_MS = 15000;
 const grupoAtual = () => (t.teste ? null : modo === 'reescrita' ? t.reescrita && t.reescrita.grupo : t.grupo);
 function guardarGrupo(g) { if (!g) return; if (modo === 'reescrita') t.reescrita.grupo = g; else t.grupo = g; }
 const souEu = () => { const g = grupoAtual(); return !!(g && g.vez && g.vez.minha); };
@@ -287,6 +288,7 @@ async function mudarVez(acao) {
     if (acao === 'passar') await salvarServidor();
     const g = await chamar('alunoGrupoTda', t.id, modo, acao);
     if (g) guardarGrupo(g);
+    if (g && acompanharGrupo) acompanharGrupo(g);
     if (acao === 'pegar' && g && !g.vez?.minha) mostrarTextoDoGrupo(g);
     desenharVez();
     if (souEu()) { $('editor').focus(); marcarAtividade(); }
@@ -303,26 +305,36 @@ function iniciarGrupo() {
   const g = grupoAtual();
   ultimaVersao = g.rascunho ? g.rascunho.atualizado_em : '';
   desenharVez();
-  let consultando = false, ultimaConsulta = 0;
-  const pararConsulta = () => { clearInterval(consulta); consulta = null; };
-  const acompanharVez = (estado) => {
+  let consultando = false, ultimaConsulta = 0, intervalo = CONSULTA_RAPIDA_MS, estadoAtual = g;
+  const pararConsulta = () => { clearTimeout(consulta); consulta = null; };
+  const chaveEstado = (estado) => JSON.stringify({
+    vez: estado && estado.vez ? [estado.vez.nome, estado.vez.minha] : null,
+    atualizadoEm: estado && estado.rascunho ? estado.rascunho.atualizado_em : null,
+  });
+  const acompanharVez = (estado, depois = intervalo) => {
     if (estado && estado.vez && !estado.vez.minha && !document.hidden) {
-      if (!consulta) consulta = setInterval(consultar, 4000);
+      if (!consulta && !consultando) consulta = setTimeout(() => { consulta = null; consultar(); }, depois);
     } else pararConsulta();
   };
+  acompanharGrupo = acompanharVez;
   const consultar = async () => {
     if (document.hidden || souEu() || !$('editor') || consultando) return;
     consultando = true;
     ultimaConsulta = Date.now();
+    const chaveAnterior = chaveEstado(estadoAtual);
+    let proximo = CONSULTA_RAPIDA_MS;
     try {
       const n = await chamar('alunoGrupoTda', t.id, modo, 'ver');
-      if (!n) return;
-      guardarGrupo(n);
-      mostrarTextoDoGrupo(n);
-      desenharVez();
-      acompanharVez(n);
+      if (n) {
+        guardarGrupo(n);
+        mostrarTextoDoGrupo(n);
+        desenharVez();
+        estadoAtual = n;
+        proximo = chaveEstado(n) === chaveAnterior ? CONSULTA_OCIOSA_MS : CONSULTA_RAPIDA_MS;
+        intervalo = proximo;
+      }
     } catch (e) { /* tenta de novo na próxima */ }
-    finally { consultando = false; }
+    finally { consultando = false; acompanharVez(estadoAtual, proximo); }
   };
   const retomar = () => {
     pararConsulta();
@@ -337,7 +349,10 @@ function iniciarGrupo() {
   aoMudarVisibilidade = retomar;
   document.addEventListener('visibilitychange', aoMudarVisibilidade);
   aoInteragir = () => {
-    if (!document.hidden && !consulta && Date.now() - ultimaConsulta >= 15000) consultar();
+    if (!document.hidden && !souEu() && Date.now() - ultimaConsulta >= 15000) {
+      pararConsulta();
+      consultar();
+    }
   };
   document.addEventListener('pointerdown', aoInteragir);
   document.addEventListener('keydown', aoInteragir);
@@ -349,7 +364,8 @@ let temporizadorLocal = null, temporizadorServidor = null, relogio = null, ultim
 const chaveLocal = () => 'rascunhoTda:' + t.id + (modo === 'reescrita' ? ':r' : '');
 function pararTudo() {
   clearTimeout(temporizadorLocal); clearTimeout(temporizadorServidor); clearInterval(relogio);
-  clearInterval(consulta); clearTimeout(parado);
+  clearTimeout(consulta); clearTimeout(parado);
+  acompanharGrupo = null;
   if (aoMudarVisibilidade) document.removeEventListener('visibilitychange', aoMudarVisibilidade);
   aoMudarVisibilidade = null;
   if (aoInteragir) {

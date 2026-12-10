@@ -70,7 +70,10 @@ export function validarFicha(f) {
 
 /** Cadeados dos casos com etiqueta (sem pistas, fora treinos): [{ hab, origem: 'caso#i', trava }]. serie: só desta série (e 'todas'). */
 export async function cadeadosDosCasos(serie) {
-  const s = await db().collection('casos').get();
+  const casos = db().collection('casos');
+  const consulta = serie === 'base' ? casos.where('serie', '==', 'todas')
+    : serie ? casos.where('serie', 'in', [serie, 'todas']) : casos;
+  const s = await consulta.get();
   const lista = [];
   s.docs.forEach((d) => {
     const c = d.data();

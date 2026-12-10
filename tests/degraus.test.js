@@ -34,6 +34,20 @@ test('Missões com degraus', async (t) => {
   }
   for (const a of [ana, bia]) await db().collection('alunos').doc(a.email).set({ email: a.email, nome: a.nome, turma: a.turma, serie: a.serie });
 
+  await t.test('a lista do aluno limita as séries e mantém os casos antigos já jogados', async () => {
+    const col = db().collection('casos');
+    const docs = [
+      { id: 'lista-8', serie: '8º', status: 'aberto', missao: 'lista-8', degrau: 1 },
+      { id: 'lista-base', serie: 'todas', status: 'aberto', missao: 'lista-base', degrau: 1 },
+      { id: 'lista-historico', serie: '7º', status: 'aberto', missao: 'lista-historico', degrau: 1 },
+      { id: 'lista-fora', serie: '7º', status: 'aberto', missao: 'lista-fora', degrau: 1 },
+    ];
+    await Promise.all(docs.map((d) => col.doc(d.id).set(d)));
+    const lista = await casos.casosDaListaDoAluno('8º', [{ casoId: 'lista-historico' }]);
+    assert.deepEqual(lista.map((c) => c.id).sort(), ['lista-8', 'lista-base', 'lista-historico']);
+    await Promise.all(docs.map((d) => col.doc(d.id).delete()));
+  });
+
   await t.test('regra do degrau: começa pelo nível; sobe com 80+ em 2 seguidas; desce com menos de 40', () => {
     assert.deepEqual(['', 'Iniciante', 'Básico', 'Intermediário', 'Avançado'].map(degrauInicial), [1, 1, 2, 2, 3]);
     const cd = new Set(['a', 'b', 'c', 'd']);
@@ -97,7 +111,7 @@ test('Missões com degraus', async (t) => {
   await t.test('caso antigo sem missão/degrau ganha os campos na lista; excluir missão apaga as versões', async () => {
     await db().collection('casos').doc('velho').set({ id: 'velho', serie: '8º', mes: '2026-10', titulo: 'Old', status: 'aberto', numero: '', travas: 2,
       dadosJson: JSON.stringify({ ...versao('x', 1, '2026-10', 9), id: 'velho', missao: undefined, degrau: undefined }) });
-    const l = await casos.profListarCasos(prof);
+    const l = await casos.profStatusCaso(prof, 'm1-d1', 'aberto');
     assert.deepEqual(['missao', 'degrau'].map((k) => l.find((c) => c.id === 'velho')[k]), ['velho', 0]);
     assert.equal((await db().collection('casos').doc('velho').get()).get('missao'), 'velho');
     const sem = await casos.alunoListarCasos(ana);
