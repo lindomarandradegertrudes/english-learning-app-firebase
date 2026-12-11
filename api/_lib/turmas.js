@@ -7,7 +7,7 @@
  *
  *   turmas/{turma}  { turma, serie, criadaEm }
  */
-import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
+import { db, erro, esquecerAlunos, dominiosAlunos, alunoTeste, EMAILS_TESTE } from './base.js';
 import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas } from './alunos.js';
 import { calcularNiveis, NIVEIS, recalcularResumosNiveis } from './questionarios.js';
 
@@ -32,8 +32,15 @@ export async function emLotes(ops) {
 /** Resumo da aba Turmas: por série, cada turma com o nº de alunos e quantos em cada nível. */
 export async function profTurmas(eu) {
   exigirProfessor(eu);
-  const [alunos, aberto, docs] = await Promise.all([db().collection('alunos').select('turma', 'nome', 'email', 'resumoNivel').get(), cadastroAberto(),
-    db().collection('turmas').select().get()]);
+  const [alunos, aberto, docs, questionarios, respostas, entregas, rascunhos] = await Promise.all([
+    db().collection('alunos').select('turma', 'nome', 'email', 'resumoNivel').get(),
+    cadastroAberto(),
+    db().collection('turmas').select().get(),
+    db().collection('questionarios').select('id', 'tipo', 'serie', 'mes', 'titulo', 'status').get(),
+    db().collection('respostas').where('email', 'in', EMAILS_TESTE).select('questionarioId', 'email', 'pontuacao', 'total', 'percentual', 'origem', 'respondidoEm').get(),
+    db().collection('entregas').where('email', 'in', EMAILS_TESTE).select('tdaId', 'email', 'atualizadoEm', 'enviadoEm').get(),
+    db().collection('rascunhos').where('email', 'in', EMAILS_TESTE).select('tdaId', 'email', 'atualizadoEm').get(),
+  ]);
   const n = await calcularNiveis(alunos.docs);
   // Turmas que só existiam pelos alunos (ex.: vindas da importação) ganham o registro próprio.
   const comDoc = new Set(docs.docs.map((d) => d.id));
@@ -49,8 +56,49 @@ export async function profTurmas(eu) {
     const nv = n.niveis[d.id];
     if (nv && nv.nivel) t.niveis[nv.nivel]++; else t.semNivel++;
   });
+  const atividades = Object.fromEntries(questionarios.docs.map((d) => [d.id, d.data()]));
+  const porResposta = {};
+  respostas.docs.forEach((d) => {
+    const r = d.data();
+    const e = porResposta[r.email] || {};
+    e[r.questionarioId] = r;
+    porResposta[r.email] = e;
+  });
+  const porEntrega = {};
+  entregas.docs.forEach((d) => {
+    const r = d.data();
+    const e = porEntrega[r.email] || {};
+    e[r.tdaId] = r;
+    porEntrega[r.email] = e;
+  });
+  const porRascunho = {};
+  rascunhos.docs.forEach((d) => {
+    const r = d.data();
+    const e = porRascunho[r.email] || {};
+    e[r.tdaId] = r;
+    porRascunho[r.email] = e;
+  });
+  const testes = ['6', '7', '8', '9'].map((serie) => {
+    const t = alunoTeste(serie);
+    const itens = Object.values(atividades).filter((q) => q.serie === t.serie).map((q) => {
+      const r = (porResposta[t.email] || {})[q.id];
+      const entrega = (porEntrega[t.email] || {})[q.id];
+      const rascunho = (porRascunho[t.email] || {})[q.id];
+      let situacao = '';
+      if (r) situacao = r.origem === 'tda' || q.tipo === 'tda' ? 'corrigida' : 'respondida';
+      else if (entrega) situacao = 'entregue';
+      else if (rascunho) situacao = 'rascunho';
+      if (!situacao) return null;
+      return {
+        id: q.id, tipo: q.tipo, titulo: q.titulo || (q.tipo === 'tda' ? 'TDA' : 'Questionário'), mes: q.mes || '',
+        situacao, nota: r && r.percentual != null ? Math.round(Number(r.percentual) * 10) / 10 : null,
+      };
+    }).filter(Boolean).sort((a, b) => b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo));
+    return { email: t.email, nome: t.nome, serie: t.serie, turma: t.turma, atividades: itens };
+  });
   return {
     turmas: res, niveis: NIVEIS, totalAlunos: alunos.size, cadastroAberto: aberto,
+    testes,
     alunos: alunos.docs.map((d) => ({ email: d.id, nome: String(d.get('nome') || ''), turma: formatarTurma(d.get('turma')), nivel: (n.niveis[d.id] || {}).nivel || '' }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
   };

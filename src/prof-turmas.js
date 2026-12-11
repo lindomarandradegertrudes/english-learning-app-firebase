@@ -57,6 +57,17 @@ function desenharTurma() {
   const t = dados.turmas.find((x) => x.turma === escolhida);
   const alunos = dados.alunos.filter((a) => a.turma === escolhida);
   const outras = dados.turmas.map((x) => x.turma);
+  const serie = String(escolhida).match(/[6-9]/)?.[0] || '';
+  const teste = (dados.testes || []).find((x) => x.serie === serie + 'º');
+  const atividadesTeste = teste ? teste.atividades.map((a) => {
+    const pagina = a.tipo === 'tda' ? 'tda-resultados.html' : 'quest-resultados.html';
+    const situacao = a.situacao === 'corrigida' ? `Corrigida${a.nota != null ? ` · ${String(a.nota).replace('.', ',')}%` : ''}`
+      : a.situacao === 'entregue' ? 'Entregue'
+      : a.situacao === 'rascunho' ? 'Rascunho'
+      : a.situacao === 'respondida' ? `Respondida${a.nota != null ? ` · ${String(a.nota).replace('.', ',')}%` : ''}` : '';
+    return `<tr><td>${esc(a.titulo)}</td><td class="pt">${a.tipo === 'tda' ? 'TDA' : 'Questionário'}${a.mes ? ' · ' + esc(a.mes) : ''}</td><td>${esc(situacao)}</td>
+      <td class="acoes"><a class="btn alt" href="./${pagina}?id=${encodeURIComponent(a.id)}&turma=${encodeURIComponent(teste.turma)}">Ver resultado</a></td></tr>`;
+  }).join('') : '';
   area.innerHTML = `<div class="linha-turma"><h2 style="margin:0">Turma ${esc(escolhida)}</h2><span class="pt">${t.total} aluno${t.total === 1 ? '' : 's'}</span><span class="espaco"></span>
       <button class="btn alt" type="button" id="tm-renomear">Renomear</button>
       <button class="btn alt" type="button" id="tm-excluir" ${t.total ? 'disabled title="Só turma sem alunos"' : ''}>Excluir turma</button></div>
@@ -73,6 +84,12 @@ function desenharTurma() {
     <p class="linha-turma"><input class="filtro" id="tm-add-nome" placeholder="Nome completo" style="flex:1;min-width:200px">
       <input class="filtro" id="tm-add-email" placeholder="e-mail da escola" style="flex:1;min-width:220px">
       <button class="btn" type="button" id="tm-add">Adicionar à ${esc(escolhida)}</button></p></div>`;
+  if (teste) {
+    area.innerHTML += `<div class="panel caixa" style="margin-top:12px"><div class="linha-turma"><h3 style="margin:0">🧪 ${esc(teste.nome)}</h3><span class="chip-ia">não conta como aluno real</span><span class="espaco"></span>
+      <a class="btn alt" href="./?como=${encodeURIComponent(serie)}" target="_blank" rel="noopener">Entrar como teste ↗</a></div>
+      ${atividadesTeste ? `<div class="table-wrap"><table class="tabela-prof"><thead><tr><th>Atividade</th><th>Tipo</th><th>Situação</th><th></th></tr></thead><tbody>${atividadesTeste}</tbody></table></div>`
+        : '<p class="vazio">Este Aluno Teste ainda não respondeu nem entregou atividades nesta série.</p>'}</div>`;
+  }
 }
 
 /** Reutiliza os dados durante a sessão; uma nova carga acontece ao recarregar a página. */

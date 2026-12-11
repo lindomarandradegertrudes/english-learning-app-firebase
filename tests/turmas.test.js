@@ -23,6 +23,7 @@ test('turmas e alunos', async (t) => {
     let r = await turmas.profTurmas(prof);
     assert.deepEqual(r.turmas.map((x) => [x.turma, x.total]), [['7ºA', 2], ['7ºB', 1]]);
     assert.equal(r.alunos.length, 3);
+    assert.deepEqual(r.testes.map((x) => [x.serie, x.turma]), [['6º', 'TESTE 6º'], ['7º', 'TESTE 7º'], ['8º', 'TESTE 8º'], ['9º', 'TESTE 9º']]);
     assert.equal(await falha(turmas.profCriarTurma(prof, '5A')), 'Escreva a turma como 6ºA, 7ºB… (do 6º ao 9º ano).');
     assert.match(await falha(turmas.profCriarTurma(prof, '7a')), /já existe/);
     r = await turmas.profCriarTurma(prof, '6 d');
