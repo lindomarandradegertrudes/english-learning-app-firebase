@@ -130,6 +130,8 @@ export async function profImportarAlunos(eu, texto) {
   await garantirTurmas(alunos.map((a) => a.turma));
   esquecerAlunos();
   esquecerTurmas();
+  const { esquecerResumoTurmas } = await import('./turmas.js');
+  esquecerResumoTurmas();
   const novos = alunos.filter((a) => !existentes.has(a.email)).length;
   return { novos, atualizados: alunos.length - novos, problemas: problemas.slice(0, 30), totalProblemas: problemas.length, ...(await profListarAlunos(eu)) };
 }
@@ -140,6 +142,8 @@ export async function profExcluirAluno(eu, email) {
   if (!email.includes('@') || email.includes('/')) throw erro('Aluno não encontrado.');
   await db().collection('alunos').doc(email).delete();
   esquecerAlunos();
+  const { esquecerResumoTurmas } = await import('./turmas.js');
+  esquecerResumoTurmas();
   return profListarAlunos(eu);
 }
 

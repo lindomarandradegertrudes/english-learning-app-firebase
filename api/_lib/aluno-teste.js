@@ -47,6 +47,8 @@ export async function alunoApagarTdaTeste(eu, id) {
     ...['rascunhos', 'rascunhosIa'].map((c) => (l) => l.delete(db().collection(c).doc(kr))),
   ]);
   await quest.recalcularResumosNiveis([eu.email]);
+  const { esquecerResumoTurmas } = await import('./turmas.js');
+  esquecerResumoTurmas();
   return tdas.alunoAbrirTda(eu, id);
 }
 
@@ -231,5 +233,7 @@ export async function profLimparTeste(eu) {
   EMAILS_TESTE.forEach((e) => ops.push((l) => l.delete(db().collection('fichasLidas').doc(e))));
   await emLotes(ops);
   await quest.recalcularResumosNiveis(EMAILS_TESTE);
+  const { esquecerResumoTurmas } = await import('./turmas.js');
+  esquecerResumoTurmas();
   return profAlunoTeste(eu);
 }

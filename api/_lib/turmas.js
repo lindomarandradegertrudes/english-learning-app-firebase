@@ -18,6 +18,10 @@ const COM_TURMA = ['alunos', 'respostas', 'entregas', 'reescritas', 'recuperacoe
 /** Coleções com o campo "email" do aluno (o histórico acompanha quando o e-mail muda). */
 export const COM_EMAIL = ['respostas', 'jogadas', 'entregas', 'rascunhos', 'rascunhosIa', 'reescritas', 'recuperacoes', 'marcacoes', 'historicoTda', 'anexos'];
 
+const RESUMO_TURMAS_MS = 30000;
+let resumoTurmasCache = null;
+export const esquecerResumoTurmas = () => { resumoTurmasCache = null; };
+
 /** Grava em lotes de até 400 operações. ops: funções (lote) => void. */
 export async function emLotes(ops) {
   for (let i = 0; i < ops.length; i += 400) {
@@ -32,6 +36,7 @@ export async function emLotes(ops) {
 /** Resumo da aba Turmas: por série, cada turma com o nº de alunos e quantos em cada nível. */
 export async function profTurmas(eu) {
   exigirProfessor(eu);
+  if (resumoTurmasCache && resumoTurmasCache.ate > Date.now()) return resumoTurmasCache.v;
   const [alunos, aberto, docs, questionarios, respostas, entregas, rascunhos] = await Promise.all([
     db().collection('alunos').select('turma', 'nome', 'email', 'resumoNivel').get(),
     cadastroAberto(),
@@ -96,12 +101,14 @@ export async function profTurmas(eu) {
     }).filter(Boolean).sort((a, b) => b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo));
     return { email: t.email, nome: t.nome, serie: t.serie, turma: t.turma, atividades: itens };
   });
-  return {
+  const resumo = {
     turmas: res, niveis: NIVEIS, totalAlunos: alunos.size, cadastroAberto: aberto,
     testes,
     alunos: alunos.docs.map((d) => ({ email: d.id, nome: String(d.get('nome') || ''), turma: formatarTurma(d.get('turma')), nivel: (n.niveis[d.id] || {}).nivel || '' }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
   };
+  resumoTurmasCache = { v: resumo, ate: Date.now() + RESUMO_TURMAS_MS };
+  return resumo;
 }
 
 export async function profCriarTurma(eu, nome) {
@@ -111,6 +118,7 @@ export async function profCriarTurma(eu, nome) {
   if ((await listarTurmas(true)).includes(turma)) throw erro(`A turma ${turma} já existe.`);
   await db().collection('turmas').doc(turma).set({ turma, serie: turma.slice(0, 2), criadaEm: new Date() });
   esquecerTurmas();
+  esquecerResumoTurmas();
   return profTurmas(eu);
 }
 
@@ -123,6 +131,7 @@ export async function profExcluirTurma(eu, nome) {
   if (!tem.empty) throw erro(`A turma ${turma} ainda tem alunos: troque-os de turma ou dê saída antes de excluir.`);
   await db().collection('turmas').doc(turma).delete();
   esquecerTurmas();
+  esquecerResumoTurmas();
   return profTurmas(eu);
 }
 
@@ -170,6 +179,7 @@ export async function profRenomearTurma(eu, antigaNome, novaNome) {
   await emLotes(ops);
   esquecerAlunos();
   esquecerTurmas();
+  esquecerResumoTurmas();
   return profTurmas(eu);
 }
 
@@ -260,6 +270,7 @@ export async function profSalvarAluno(eu, dados) {
   if (!original || original !== email) await recalcularResumosNiveis([email]);
   esquecerAlunos();
   esquecerTurmas();
+  esquecerResumoTurmas();
   return profListarAlunos(eu);
 }
 
