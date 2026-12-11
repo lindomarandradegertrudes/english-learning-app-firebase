@@ -1,0 +1,66 @@
+[
+  {
+    "id": "teste-q6-dez",
+    "tipo": "mensal",
+    "serie": "6º",
+    "mes": "2026-12",
+    "titulo": "Quiz – Verb to be & Family",
+    "monitorar": true,
+    "tempo": 15,
+    "questoes": [
+      { "texto_apoio": "", "enunciado": "Complete: My sister ___ twelve years old.", "alternativas": ["am", "is", "are", "be"], "correta": 1, "topico": "Verb to be", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Complete: We ___ from Joinville.", "alternativas": ["is", "am", "are", "be"], "correta": 2, "topico": "Verb to be", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Qual é a forma negativa correta de \"I am tired\"?", "alternativas": ["I not am tired.", "I am not tired.", "I don't am tired.", "I isn't tired."], "correta": 1, "topico": "Verb to be – negativa", "dificuldade": "media" },
+      { "texto_apoio": "Hi! I'm Leo. I'm eleven. This is my family. My mother is Ana and my father is Carlos. My brother, Tom, is fifteen. We are from Brazil.", "enunciado": "Quantos anos tem o irmão do Leo?", "alternativas": ["Eleven", "Twelve", "Fifteen", "Fifty"], "correta": 2, "topico": "Leitura – informação explícita", "dificuldade": "facil" },
+      { "texto_apoio": "Hi! I'm Leo. I'm eleven. This is my family. My mother is Ana and my father is Carlos. My brother, Tom, is fifteen. We are from Brazil.", "enunciado": "Quem é Carlos?", "alternativas": ["Leo's brother", "Leo's father", "Leo's uncle", "Leo's grandfather"], "correta": 1, "topico": "Leitura – vocabulário da família", "dificuldade": "media" }
+    ]
+  },
+  {
+    "id": "teste-q7-dez",
+    "tipo": "mensal",
+    "serie": "7º",
+    "mes": "2026-12",
+    "titulo": "Quiz – Simple Past",
+    "monitorar": true,
+    "tempo": 15,
+    "questoes": [
+      { "texto_apoio": "", "enunciado": "Complete: Yesterday I ___ to the beach.", "alternativas": ["go", "goes", "went", "going"], "correta": 2, "topico": "Simple past – irregulares", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Qual é o passado de \"play\"?", "alternativas": ["plaied", "played", "plaid", "playd"], "correta": 1, "topico": "Simple past – regulares", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Escolha a frase negativa correta.", "alternativas": ["She didn't watched TV.", "She didn't watch TV.", "She not watched TV.", "She doesn't watched TV."], "correta": 1, "topico": "Simple past – negativa", "dificuldade": "media" },
+      { "texto_apoio": "Last Saturday, Maria visited her grandmother. They cooked a chocolate cake and watched an old movie. In the evening, Maria took the bus home. She was tired but happy.", "enunciado": "O que Maria e a avó fizeram juntas?", "alternativas": ["They went to the cinema.", "They cooked a cake.", "They took the bus.", "They played soccer."], "correta": 1, "topico": "Leitura – informação explícita", "dificuldade": "facil" },
+      { "texto_apoio": "Last Saturday, Maria visited her grandmother. They cooked a chocolate cake and watched an old movie. In the evening, Maria took the bus home. She was tired but happy.", "enunciado": "Como Maria se sentiu no fim do dia?", "alternativas": ["Sad and angry", "Tired but happy", "Bored", "Hungry"], "correta": 1, "topico": "Leitura – informação explícita", "dificuldade": "media" }
+    ]
+  },
+  {
+    "id": "teste-q8-dez",
+    "tipo": "mensal",
+    "serie": "8º",
+    "mes": "2026-12",
+    "titulo": "Quiz – Future (will / going to)",
+    "monitorar": true,
+    "tempo": 15,
+    "questoes": [
+      { "texto_apoio": "", "enunciado": "Complete com uma previsão: In 2050, people ___ live on Mars.", "alternativas": ["will", "are", "did", "was"], "correta": 0, "topico": "Future – will", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Complete com um plano já decidido: I bought the tickets. I ___ visit London next month.", "alternativas": ["will", "am going to", "went to", "was going"], "correta": 1, "topico": "Future – going to", "dificuldade": "media" },
+      { "texto_apoio": "", "enunciado": "Qual é a forma negativa de \"They will come\"?", "alternativas": ["They won't come.", "They don't will come.", "They willn't come.", "They not will come."], "correta": 0, "topico": "Future – negativa", "dificuldade": "facil" },
+      { "texto_apoio": "Message from 2050: Hello! Here, cars fly and robots help in schools. Students learn at home on Mondays and Fridays. We will travel to the Moon for vacation next year!", "enunciado": "Segundo a mensagem, o que os robôs fazem?", "alternativas": ["They fly cars.", "They help in schools.", "They travel to the Moon.", "They cook at home."], "correta": 1, "topico": "Leitura – informação explícita", "dificuldade": "facil" },
+      { "texto_apoio": "Message from 2050: Hello! Here, cars fly and robots help in schools. Students learn at home on Mondays and Fridays. We will travel to the Moon for vacation next year!", "enunciado": "O que podemos concluir sobre a escola em 2050?", "alternativas": ["Students never go to school.", "Students study at home some days of the week.", "Schools are closed.", "Only robots study."], "correta": 1, "topico": "Leitura – informação implícita", "dificuldade": "dificil" }
+    ]
+  },
+  {
+    "id": "teste-q9-dez",
+    "tipo": "mensal",
+    "serie": "9º",
+    "mes": "2026-12",
+    "titulo": "Quiz – Present Perfect & Fake News",
+    "monitorar": true,
+    "tempo": 15,
+    "questoes": [
+      { "texto_apoio": "", "enunciado": "Complete: I have ___ this movie three times.", "alternativas": ["see", "saw", "seen", "seeing"], "correta": 2, "topico": "Present perfect", "dificuldade": "media" },
+      { "texto_apoio": "", "enunciado": "Complete: She ___ never been to Argentina.", "alternativas": ["has", "have", "is", "did"], "correta": 0, "topico": "Present perfect", "dificuldade": "facil" },
+      { "texto_apoio": "", "enunciado": "Escolha a pergunta correta.", "alternativas": ["Have you ever eaten sushi?", "Did you ever eaten sushi?", "Have you ever ate sushi?", "Has you ever eaten sushi?"], "correta": 0, "topico": "Present perfect – perguntas", "dificuldade": "media" },
+      { "texto_apoio": "BREAKING: Scientists have discovered that chocolate cures all diseases! Share this before they delete it! (Source: unknown website, no author)", "enunciado": "Qual pista mostra que a notícia pode ser falsa?", "alternativas": ["It talks about scientists.", "It has no author and an unknown source.", "It is about chocolate.", "It uses the present perfect."], "correta": 1, "topico": "Leitura crítica – fake news", "dificuldade": "media" },
+      { "texto_apoio": "BREAKING: Scientists have discovered that chocolate cures all diseases! Share this before they delete it! (Source: unknown website, no author)", "enunciado": "Por que a frase \"Share this before they delete it!\" é suspeita?", "alternativas": ["It creates urgency to make people share without checking.", "It is written in English.", "It is a question.", "It gives the name of the scientists."], "correta": 0, "topico": "Leitura crítica – inferência", "dificuldade": "dificil" }
+    ]
+  }
+]
