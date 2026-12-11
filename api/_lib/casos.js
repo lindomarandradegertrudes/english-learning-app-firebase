@@ -528,9 +528,10 @@ function cadeadosDa(caso, estados, serie) {
 export async function profResultadosCaso(eu, id, turma) {
   exigirProfessor(eu);
   const caso = await lerCaso(id);
-  const [versoes, alunosSnap, todosCasos, niveis] = await Promise.all([
-    versoesDaMissao(caso), db().collection('alunos').get(), casosDaLista(), calcularNiveis(),
+  const [versoes, alunosSnap, todosCasos] = await Promise.all([
+    versoesDaMissao(caso), db().collection('alunos').get(), casosDaLista(),
   ]);
+  const niveis = await calcularNiveis(alunosSnap.docs);
   const ids = versoes.map((v) => v.id);
   const porId = new Map(versoes.map((v) => [v.id, v]));
   const todos = alunosSnap.docs.map((d) => d.data());

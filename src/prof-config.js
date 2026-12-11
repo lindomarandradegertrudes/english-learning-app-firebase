@@ -5,6 +5,8 @@
 import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
 
+let dadosEmCache = null;
+
 function aviso(texto, ehErro) {
   $('aviso-config').className = 'aviso-pagina' + (ehErro ? ' erro' : '');
   $('aviso-config').textContent = texto;
@@ -18,7 +20,11 @@ function preencher(c) {
 }
 
 export async function abrirConfig() {
-  try { preencher(await chamar('profConfig')); } catch (e) { aviso(e.message, true); }
+  if (dadosEmCache) { preencher(dadosEmCache); return; }
+  try {
+    dadosEmCache = await chamar('profConfig');
+    preencher(dadosEmCache);
+  } catch (e) { aviso(e.message, true); }
 }
 
 export function montarConfig(el) {
@@ -46,7 +52,8 @@ export function montarConfig(el) {
     const b = $('cfg-salvar');
     b.disabled = true;
     try {
-      preencher(await chamar('profSalvarConfig', { professores: $('cfg-professores').value, equipe: $('cfg-equipe').value, canvaLiberado: $('cfg-canva').value === 'sim' }));
+      dadosEmCache = await chamar('profSalvarConfig', { professores: $('cfg-professores').value, equipe: $('cfg-equipe').value, canvaLiberado: $('cfg-canva').value === 'sim' });
+      preencher(dadosEmCache);
       aviso('✅ Configurações salvas. Valem em até 1 minuto.');
     } catch (e) { aviso(e.message, true); } finally { b.disabled = false; }
   };

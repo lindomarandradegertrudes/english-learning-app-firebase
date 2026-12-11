@@ -95,6 +95,7 @@ test('TDAs', async (t) => {
     assert.equal((await tdas.alunoListarTdas(ana))[0].nota, 87.5);
     const l = await alunos.profListarAlunos(prof);
     assert.equal(l.alunos.find((x) => x.email === ana.email).media, 87.5);
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 87.5, avaliacoes: 1 });
     const r = await tdas.profApagarCorrecaoTda(prof, 'td-final', ana.email);
     assert.equal(r.alunos.find((x) => x.email === ana.email).correcao, null);
   });

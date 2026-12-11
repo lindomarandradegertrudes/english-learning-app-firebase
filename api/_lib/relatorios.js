@@ -12,6 +12,12 @@ import { ciclosComoAvaliacoes } from './ciclos.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const ehTeste = (a) => /teste/i.test((a && a.nome) || '');
+const CACHE_MS = 60000;
+const cacheAtivo = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+const cacheGeral = new Map();
+const cacheAluno = new Map();
+const cacheRecuperacoes = new Map();
+let contextoCache = null;
 const um = (v) => Math.round(v * 10) / 10;
 const quando = (t) => (t && t.toDate ? t.toDate() : t instanceof Date ? t : null);
 const dataBr = (t) => { const d = quando(t); return d ? d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
@@ -31,17 +37,24 @@ function rDoDoc(d) {
 
 /** Tudo o que os relatórios usam, já sem os alunos de teste. */
 async function contexto() {
-  const [al, qs, rs, niv, ciclos] = await Promise.all([
-    db().collection('alunos').get(), db().collection('questionarios').get(), db().collection('respostas').get(), calcularNiveis(), ciclosComoAvaliacoes(),
+  if (cacheAtivo() && contextoCache && contextoCache.ate > Date.now()) return contextoCache.v;
+  const [al, qs, rs, ciclos] = await Promise.all([
+    db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'resumoNivel').get(),
+    db().collection('questionarios').select('id', 'tipo', 'serie', 'mes', 'titulo', 'questoesJson', 'tdaJson').get(),
+    db().collection('respostas').select('email', 'turma', 'questionarioId', 'percentual', 'percentualTda', 'percentualRec', 'pontuacao', 'total', 'origem', 'respondidoEm', 'detalheJson').get(),
+    ciclosComoAvaliacoes(),
   ]);
+  const niv = await calcularNiveis(al.docs);
   const alunos = al.docs.map((d) => d.data()).filter((a) => !ehTeste(a));
   const reais = new Set(alunos.map((a) => a.email));
-  return {
+  const v = {
     alunos, niveis: niv.niveis, faixas: niv.faixas,
     // Os ciclos de jogos entram como avaliações "Jogos" (igual ao app atual).
     questionarios: qs.docs.map((d) => qDoDoc(d.data())).concat(ciclos),
     respostas: rs.docs.map((d) => rDoDoc(d.data())).filter((r) => reais.has(r.email) && typeof r.percentual === 'number'),
   };
+  if (cacheAtivo()) contextoCache = { v, ate: Date.now() + CACHE_MS };
+  return v;
 }
 
 /** Acertos por tópico. Só respostas com detalhe por questão (online ou impressas com letras); na TDA, cada critério da rubrica. */
@@ -105,13 +118,20 @@ function geral(ctx) {
 
 export async function profRelatorioGeral(eu) {
   exigirProfessor(eu);
-  return geral(await contexto());
+  const atual = cacheGeral.get(eu.email);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
+  const v = geral(await contexto());
+  if (cacheAtivo()) cacheGeral.set(eu.email, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 /** Histórico de um aluno: cada avaliação (com a média acumulada e o nível), e o desempenho por tópico. */
 export async function profEvolucaoAluno(eu, email) {
   exigirProfessor(eu);
   email = String(email || '').toLowerCase();
+  const chave = eu.email + '|' + email;
+  const atual = cacheAluno.get(chave);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const [a, qs, rs, faixas, ciclos] = await Promise.all([
     db().collection('alunos').doc(email).get(), db().collection('questionarios').get(),
     db().collection('respostas').where('email', '==', email).get(), lerFaixas(), ciclosComoAvaliacoes(),
@@ -139,10 +159,12 @@ export async function profEvolucaoAluno(eu, email) {
     .map((t) => ({ topico: t.topico, respostas: t.respostas, acertos: t.acertos, percentual: t.percentual }))
     .sort((x, y) => x.percentual - y.percentual);
   const ultima = avaliacoes[avaliacoes.length - 1];
-  return {
+  const v = {
     nome: a.data().nome, turma: a.data().turma, email,
     media: ultima ? ultima.mediaAcumulada : null, nivel: ultima ? ultima.nivel : '', avaliacoes, topicos,
   };
+  if (cacheAtivo()) cacheAluno.set(chave, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- Recuperações ----------
@@ -151,7 +173,7 @@ const SITUACAO_REC = { indicado: 'Indicado', liberada: '🟢 Liberada', iniciada
 
 /** Uma linha por aluno indicado, em todas as TDAs: notas (0–100), treinos, atividades e saídas da tela. */
 async function linhasRecuperacao(ctx) {
-  const recs = (await db().collection('recuperacoes').get()).docs.map((d) => d.data());
+  const recs = (await db().collection('recuperacoes').select('email', 'tdaId', 'turma', 'mes', 'avaliacao', 'liberadoAte', 'concluidaEm', 'nota').get()).docs.map((d) => d.data());
   const nomes = Object.fromEntries(ctx.alunos.map((a) => [a.email, a.nome]));
   const porId = Object.fromEntries(ctx.questionarios.map((q) => [q.id, q]));
   const notas = Object.fromEntries(ctx.respostas.map((r) => [r.questionarioId + '~' + r.email, r]));
@@ -181,7 +203,11 @@ async function linhasRecuperacao(ctx) {
 
 export async function profRelatorioRecuperacoes(eu) {
   exigirProfessor(eu);
-  return { linhas: await linhasRecuperacao(await contexto()) };
+  const atual = cacheRecuperacoes.get(eu.email);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
+  const v = { linhas: await linhasRecuperacao(await contexto()) };
+  if (cacheAtivo()) cacheRecuperacoes.set(eu.email, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- Planilha (o navegador monta o .xlsx) ----------
@@ -209,7 +235,7 @@ export async function profDadosPlanilha(eu) {
     linhas: g.topicos.sort((a, b) => a.serie.localeCompare(b.serie) || a.percentual - b.percentual).map((t) => [t.serie, t.topico, t.respostas, t.acertos, t.percentual]) });
 
   // Grupos vigentes (o mês mais recente de cada turma). O app novo não guarda o nível do dia da formação: vai o atual.
-  const grupos = (await db().collection('grupos').get()).docs.map((d) => d.data());
+  const grupos = (await db().collection('grupos').select('turma', 'mes', 'grupos').get()).docs.map((d) => d.data());
   const ultimo = {};
   grupos.forEach((x) => { if (!ultimo[x.turma] || x.mes > ultimo[x.turma].mes) ultimo[x.turma] = x; });
   const nomes = Object.fromEntries(ctx.alunos.map((a) => [a.email, a.nome]));

@@ -307,9 +307,9 @@ export async function profPlanilhaDiarias(eu, periodoId) {
   const p = (await lerPeriodos()).find((x) => x.id === periodoId);
   if (!p) throw erro('Escolha um período.');
   const [turmas, faixas, alunosSnap, aulasSnap, marcSnap] = await Promise.all([
-    turmasValidas(), lerFaixasDiarias(), db().collection('alunos').get(),
-    db().collection('aulas').where('data', '>=', p.inicio).where('data', '<=', p.fim).get(),
-    db().collection('marcacoes').where('data', '>=', p.inicio).where('data', '<=', p.fim).get(),
+    turmasValidas(), lerFaixasDiarias(), db().collection('alunos').select('email', 'nome', 'turma', 'serie').get(),
+    db().collection('aulas').where('data', '>=', p.inicio).where('data', '<=', p.fim).select('id', 'turma', 'data', 'descricao', 'periodoId').get(),
+    db().collection('marcacoes').where('data', '>=', p.inicio).where('data', '<=', p.fim).select('aulaId', 'email', 'status', 'turma', 'data').get(),
   ]);
   const marc = {};
   marcSnap.docs.forEach((d) => { marc[d.data().aulaId + '|' + d.data().email] = d.data().status; });

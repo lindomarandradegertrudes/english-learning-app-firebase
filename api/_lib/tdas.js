@@ -15,7 +15,7 @@ import { db, erro, configPainel, comAlunoTeste, alunoTesteDoEmail, ehTurmaTeste 
 import { SERIES } from './regras.js';
 import {
   lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido, corValida,
-  TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS,
+  TEMPO_PADRAO_MIN, TOLERANCIA_ENVIO_MS, recalcularResumosNiveis,
 } from './questionarios.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
 import { HABILIDADES, catalogoDaSerie, resolverHabilidadesJson, MAX_HABILIDADES_TDA } from './habilidades.js';
@@ -518,6 +518,7 @@ export async function profApagarCorrecaoTda(eu, id, email, soEste) {
   const { q } = await lerTda(id);
   const { alvos } = await alvosDaCorrecao(q, email, soEste);
   await Promise.all(alvos.map((a) => db().collection('respostas').doc(idResposta(q.id, a.email)).delete()));
+  await recalcularResumosNiveis(alvos.map((a) => a.email));
   await removerRecuperacoesNaoIniciadas(q.id, alvos.map((a) => a.email));
   return profResultadosTda(eu, id);
 }

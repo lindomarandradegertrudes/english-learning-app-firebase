@@ -72,6 +72,7 @@ test('Ciclos de jogos', async (t) => {
     await jogar(ana, 'p2-d1', 1);
     assert.equal(await notaDe(id, ana), 96, '(100 + 92) / 2: cada erro custa 4');
     assert.equal((await calcularNiveis()).niveis[ana.email].media, 96, 'entra no nível');
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 96, avaliacoes: 1 });
   });
 
   await t.test('depois do prazo vale 0; prorrogação conta; fechar grava quem fez parte; reabrir volta', async () => {

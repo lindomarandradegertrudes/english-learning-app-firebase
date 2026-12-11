@@ -126,7 +126,7 @@ let extrasLidasEm = 0;
 /** Junta as habilidades novas ao catálogo (no fim da série). Relê no máximo a cada 5 min (ou já, com forcar). */
 export async function carregarExtras(forcar) {
   if (!forcar && Date.now() - extrasLidasEm < 300000) return;
-  const s = await db().collection('habilidadesExtras').get();
+  const s = await db().collection('habilidadesExtras').select('id', 'nome', 'codigo', 'chaves', 'serie').get();
   const porSerie = {};
   s.docs.forEach((d) => {
     const x = d.data();

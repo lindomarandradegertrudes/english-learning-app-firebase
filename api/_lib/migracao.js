@@ -8,7 +8,7 @@
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import { db, erro, esquecerAlunos } from './base.js';
-import { idResposta } from './questionarios.js';
+import { idResposta, recalcularResumosNiveis } from './questionarios.js';
 import { formatarTurma } from './alunos.js';
 import { camposMissao } from './degraus.js';
 import { habilidadeDe, carregarExtras } from './habilidades.js';
@@ -454,6 +454,7 @@ export async function profMigracaoLimpar(eu, emails) {
     const lidas = db().collection('fichasLidas').doc(email);
     if ((await lidas.get()).exists) { await lidas.delete(); apagados++; }
   }
+  await recalcularResumosNiveis(lista);
   return { apagados, alunos: lista.length };
 }
 
@@ -461,7 +462,7 @@ export async function profMigracaoLimpar(eu, emails) {
 async function contexto(nome) {
   const ctx = { agora: new Date(), professores: new Set(String(process.env.PROFESSORES || '').split(/[,;\s]+/).map(emailDe).filter(Boolean)) };
   if (nome === 'Aberturas') ctx.questionarios = new Set((await db().collection('questionarios').select().get()).docs.map((d) => d.id));
-  if (nome === 'EntregasDiarias') ctx.aulas = new Map((await db().collection('aulas').get()).docs.map((d) => [d.id, { turma: d.get('turma'), data: d.get('data') }]));
+  if (nome === 'EntregasDiarias') ctx.aulas = new Map((await db().collection('aulas').select('turma', 'data').get()).docs.map((d) => [d.id, { turma: d.get('turma'), data: d.get('data') }]));
   if (nome === 'Virada') ctx.alunos = new Map((await db().collection('alunos').select('turma').get()).docs.map((d) => [d.id, d.get('turma')]));
   if (nome === 'Casos') await carregarExtras(true);
   return ctx;
@@ -481,6 +482,9 @@ export async function profMigrarParte(eu, nome, cabecalho, linhas) {
       if (x.merge) lote.set(ref, x.dados, { merge: true }); else lote.set(ref, x.dados);
     });
     await lote.commit();
+  }
+  if (nome === 'Respostas') {
+    await recalcularResumosNiveis(docs.filter((d) => d.col === 'respostas').map((d) => d.dados.email));
   }
   if (nome === 'Alunos') esquecerAlunos();
   return { gravados: docs.length, avisos };
@@ -505,13 +509,14 @@ export async function profMigracaoFim(eu, virada) {
     const tda = typeof r.percentualTda === 'number' ? r.percentualTda : Number(r.percentual) || 0;
     const x = rec.has(d.id) ? rec.get(d.id) : -1;
     const vale = Math.max(tda, rw.has(d.id) ? rw.get(d.id) : -1, x);
-    if (vale !== r.percentual || r.percentualTda !== tda || (x >= 0) !== (r.percentualRec != null)) mudar.push([d.ref, { percentualTda: tda, percentual: vale, percentualRec: x >= 0 ? x : null }]);
+    if (vale !== r.percentual || r.percentualTda !== tda || (x >= 0) !== (r.percentualRec != null)) mudar.push([d.ref, { percentualTda: tda, percentual: vale, percentualRec: x >= 0 ? x : null }, r.email]);
   });
   for (let i = 0; i < mudar.length; i += 400) {
     const lote = db().batch();
     mudar.slice(i, i + 400).forEach(([ref, campos]) => lote.update(ref, campos));
     await lote.commit();
   }
+  await recalcularResumosNiveis(mudar.map(([, , email]) => email));
   if (virada && Number(virada.ano)) {
     const feita = { ano: Number(virada.ano), em: Number(virada.em) || Date.now(), quando: texto(virada.quando) };
     const atual = (await db().collection('config').doc('virada').get()).data() || {};

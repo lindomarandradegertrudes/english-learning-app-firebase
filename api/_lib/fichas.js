@@ -32,7 +32,7 @@ const habilidade = (id) => (HABILIDADES[serieDaHabilidade(id)] || []).find((h) =
 // ---------- Fichas ----------
 
 export async function fichasEditadas() {
-  const s = await db().collection('fichas').get();
+  const s = await db().collection('fichas').select('ficha', 'atualizadoEm').get();
   const m = {};
   s.docs.forEach((d) => { m[d.id] = { ficha: d.data().ficha, atualizado_em: quando(d.data().atualizadoEm) }; });
   return m;

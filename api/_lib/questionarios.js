@@ -5,6 +5,7 @@
  * Coleções (só o servidor lê e grava):
  *   questionarios/{id}  { id, tipo, serie, mes, titulo, conteudo, questoesJson, total, status, monitorar, tempo, cor, aberturas: { turma: ms }, criadoEm }
  *   respostas/{qid~email} { questionarioId, email, turma, pontuacao, total, percentual, detalheJson, origem, respondidoEm }
+ *   alunos/{email}.resumoNivel { versao, soma, avaliacoes } — média em cache, atualizada junto às respostas.
  *   config/geral        { faixaBasico, faixaIntermediario, faixaAvancado }
  */
 import { db, erro, ehTurmaTeste, comAlunoTeste } from './base.js';
@@ -99,31 +100,107 @@ export function nivelDe(media, f) {
   return NIVEIS[0];
 }
 
-/** Média simples de todos os questionários respondidos (diagnóstico + mensais) de cada aluno: { email: { media, nivel, avaliacoes } }. */
-export async function calcularNiveis() {
-  const [respostas, faixas] = await Promise.all([db().collection('respostas').select('email', 'percentual').get(), lerFaixas()]);
-  const soma = {};
-  respostas.docs.forEach((d) => {
+const VERSAO_RESUMO_NIVEL = 1;
+const EMAILS_POR_LOTE = 30;
+
+function resumoValido(resumo) {
+  return resumo && resumo.versao === VERSAO_RESUMO_NIVEL &&
+    Number.isFinite(resumo.soma) && Number.isInteger(resumo.avaliacoes) && resumo.avaliacoes >= 0;
+}
+
+function resumoDaResposta(resumo, faixas) {
+  if (!resumo || !resumo.avaliacoes) return null;
+  const media = Math.round((resumo.soma / resumo.avaliacoes) * 10) / 10;
+  return { media, nivel: nivelDe(media, faixas), avaliacoes: resumo.avaliacoes };
+}
+
+function dadosAluno(aluno) {
+  return typeof aluno.data === 'function' ? { ...aluno.data(), email: aluno.id } : aluno;
+}
+
+function resumirRespostas(docs) {
+  const soma = new Map();
+  docs.forEach((d) => {
     const r = d.data();
-    if (typeof r.percentual !== 'number') return;
-    soma[r.email] = soma[r.email] || { total: 0, n: 0 };
-    soma[r.email].total += r.percentual;
-    soma[r.email].n += 1;
+    if (typeof r.percentual !== 'number' || !r.email) return;
+    const atual = soma.get(r.email) || { soma: 0, avaliacoes: 0 };
+    atual.soma += r.percentual;
+    atual.avaliacoes += 1;
+    soma.set(r.email, atual);
   });
+  return soma;
+}
+
+/** Recalcula o resumo somente dos alunos afetados por gravação/exclusão de respostas. */
+export async function recalcularResumosNiveis(emails) {
+  const lista = [...new Set((emails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean))];
+  if (!lista.length) return;
+  const lotes = [];
+  for (let i = 0; i < lista.length; i += EMAILS_POR_LOTE) lotes.push(lista.slice(i, i + EMAILS_POR_LOTE));
+  const [respostas, alunos] = await Promise.all([
+    Promise.all(lotes.map((lote) => db().collection('respostas').where('email', 'in', lote).select('email', 'percentual').get())),
+    Promise.all(lotes.map((lote) => db().getAll(...lote.map((email) => db().collection('alunos').doc(email))))),
+  ]);
+  const soma = resumirRespostas(respostas.flatMap((s) => s.docs));
+  const refs = new Map(alunos.flat().filter((d) => d.exists).map((d) => [d.id, d.ref]));
+  const gravar = [...refs].map(([email, ref]) => ({
+    ref, resumo: { versao: VERSAO_RESUMO_NIVEL, ...(soma.get(email) || { soma: 0, avaliacoes: 0 }) },
+  }));
+  for (let i = 0; i < gravar.length; i += 400) {
+    const lote = db().batch();
+    gravar.slice(i, i + 400).forEach(({ ref, resumo }) => lote.update(ref, { resumoNivel: resumo }));
+    await lote.commit();
+  }
+}
+
+/** Média simples de todos os questionários respondidos (diagnóstico + mensais) de cada aluno: { email: { media, nivel, avaliacoes } }. */
+export async function calcularNiveis(alunosCarregados) {
+  const [alunosSnap, faixas] = await Promise.all([
+    alunosCarregados ? Promise.resolve(null) : db().collection('alunos').select('email', 'resumoNivel').get(),
+    lerFaixas(),
+  ]);
+  const alunos = (alunosCarregados || alunosSnap.docs).map(dadosAluno);
+  if (alunos.every((a) => resumoValido(a.resumoNivel))) {
+    const niveis = {};
+    alunos.forEach((a) => {
+      const resumo = resumoDaResposta(a.resumoNivel, faixas);
+      if (resumo) niveis[a.email] = resumo;
+    });
+    return { niveis, faixas };
+  }
+
+  const respostas = await db().collection('respostas').select('email', 'percentual').get();
+  const soma = resumirRespostas(respostas.docs);
   const res = {};
-  Object.keys(soma).forEach((email) => {
-    const media = Math.round((soma[email].total / soma[email].n) * 10) / 10;
-    res[email] = { media, nivel: nivelDe(media, faixas), avaliacoes: soma[email].n };
+  soma.forEach((r, email) => {
+    const resumo = { versao: VERSAO_RESUMO_NIVEL, ...r };
+    const nivel = resumoDaResposta(resumo, faixas);
+    if (nivel) res[email] = nivel;
   });
+  const faltantes = alunos.filter((a) => !resumoValido(a.resumoNivel));
+  for (let i = 0; i < faltantes.length; i += 400) {
+    const lote = db().batch();
+    faltantes.slice(i, i + 400).forEach((a) => {
+      const resumo = soma.get(a.email) || { soma: 0, avaliacoes: 0 };
+      lote.update(db().collection('alunos').doc(a.email), { resumoNivel: { versao: VERSAO_RESUMO_NIVEL, ...resumo } });
+    });
+    await lote.commit();
+  }
   return { niveis: res, faixas };
 }
 
 /** Nível de um aluno só (mesma conta de calcularNiveis, lendo só as respostas dele). */
 export async function nivelDoAluno(email) {
-  const [respostas, faixas] = await Promise.all([db().collection('respostas').where('email', '==', email).select('percentual').get(), lerFaixas()]);
-  const ps = respostas.docs.map((d) => d.get('percentual')).filter((p) => typeof p === 'number');
-  if (!ps.length) return '';
-  return nivelDe(Math.round((ps.reduce((s, p) => s + p, 0) / ps.length) * 10) / 10, faixas);
+  const [aluno, faixas] = await Promise.all([db().collection('alunos').doc(email).get(), lerFaixas()]);
+  if (aluno.exists && resumoValido(aluno.get('resumoNivel'))) {
+    return (resumoDaResposta(aluno.get('resumoNivel'), faixas) || {}).nivel || '';
+  }
+  const respostas = await db().collection('respostas').where('email', '==', email).select('email', 'percentual').get();
+  const soma = resumirRespostas(respostas.docs).get(email) || { soma: 0, avaliacoes: 0 };
+  if (aluno.exists) {
+    await aluno.ref.update({ resumoNivel: { versao: VERSAO_RESUMO_NIVEL, ...soma } });
+  }
+  return (resumoDaResposta(soma, faixas) || {}).nivel || '';
 }
 
 export async function profSalvarFaixas(eu, f) {
@@ -204,6 +281,7 @@ export async function alunoResponder(eu, id, marcadas, saidas, automatico) {
     if (e.code === 6) throw erro('Você já respondeu este questionário.');
     throw e;
   }
+  await recalcularResumosNiveis([eu.email]);
   return { ok: true };
 }
 
@@ -359,14 +437,18 @@ export async function profExcluirQuestionario(eu, id) {
   const { ref, q } = await lerQuestionario(id);
   // Respostas (notas) e, nas TDAs, também as entregas, os rascunhos do aluno e os rascunhos da correção com IA.
   const docs = [];
+  let emailsResposta = [];
   for (const [col, campo] of [['respostas', 'questionarioId'], ['entregas', 'tdaId'], ['rascunhos', 'tdaId'], ['rascunhosIa', 'tdaId'], ['reescritas', 'tdaId'], ['equipes', 'tdaId'], ['historicoTda', 'tdaId'], ['recuperacoes', 'tdaId'], ['pacotesRec', 'tdaId']]) {
-    docs.push(...(await db().collection(col).where(campo, '==', ref.id).get()).docs);
+    const encontrados = (await db().collection(col).where(campo, '==', ref.id).get()).docs;
+    docs.push(...encontrados);
+    if (col === 'respostas') emailsResposta = encontrados.map((d) => d.get('email')).filter(Boolean);
   }
   for (let i = 0; i < docs.length; i += 400) {
     const lote = db().batch();
     docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
     await lote.commit();
   }
+  await recalcularResumosNiveis(emailsResposta);
   await apagarTreinos(ref.id); // casos de treino da recuperação (e as jogadas)
   await apagarAnexosDaTda(ref.id); // anexos das entregas (listas e arquivos do Storage)
   await ref.delete();
@@ -452,6 +534,7 @@ export async function profLancarRespostas(eu, id, lancamentos) {
     detalheJson: r.detalhe ? JSON.stringify(r.detalhe) : '', origem: 'impresso', respondidoEm: agora,
   }));
   await lote.commit();
+  await recalcularResumosNiveis(itens.map(({ a }) => a.email));
   return profResultadosQuestionario(eu, id);
 }
 
@@ -459,6 +542,8 @@ export async function profLancarRespostas(eu, id, lancamentos) {
 export async function profExcluirResposta(eu, id, email) {
   exigirProfessor(eu);
   const { q } = await lerQuestionario(id);
-  await db().collection('respostas').doc(idResposta(q.id, String(email || '').toLowerCase())).delete();
+  const emailAluno = String(email || '').toLowerCase();
+  await db().collection('respostas').doc(idResposta(q.id, emailAluno)).delete();
+  await recalcularResumosNiveis([emailAluno]);
   return profResultadosQuestionario(eu, id);
 }

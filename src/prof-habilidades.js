@@ -11,6 +11,8 @@ const SERIES = [['6º', '6º ano'], ['7º', '7º ano'], ['8º', '8º ano'], ['9�
 const LETRAS = ['A', 'B', 'C', 'D'];
 
 const hb = { serie: '7º', lista: [], aberta: '', pedido: '', exs: null, editando: false };
+const cacheSeries = new Map();
+const cacheDetalhes = new Map();
 
 function aviso(texto, ehErro) {
   const el = $('aviso-hab');
@@ -146,22 +148,42 @@ function desenharDetalhe() {
 async function abrirHabilidade(id) {
   hb.aberta = id; hb.pedido = ''; hb.exs = null; hb.editando = false;
   desenharLista(); desenharDetalhe();
+  const detalheCache = cacheDetalhes.get(id);
+  if (detalheCache) {
+    hb.pedido = detalheCache.pedido;
+    hb.exs = detalheCache.exs;
+    desenharDetalhe();
+    return;
+  }
   // Busca já o pedido: o navegador só deixa copiar logo depois do clique.
   const [pedido, exs] = await Promise.all([chamar('profPedidoMaterialHabilidade', id), chamar('profExerciciosHabilidade', id)]);
   if (hb.aberta !== id) return;
   hb.pedido = pedido; hb.exs = exs;
+  cacheDetalhes.set(id, { pedido, exs });
   desenharDetalhe();
 }
 
 function receber(r) {
   hb.lista = r.habilidades;
+  cacheSeries.set(r.serie, r.habilidades);
   desenharLista();
   desenharDetalhe();
+}
+
+function invalidarDetalhe(id) {
+  cacheDetalhes.delete(id);
 }
 
 async function carregarSerie() {
   hb.aberta = '';
   $('hab-detalhe').innerHTML = '';
+  const listaCache = cacheSeries.get(hb.serie);
+  if (listaCache) {
+    hb.lista = listaCache;
+    desenharLista();
+    desenharDetalhe();
+    return;
+  }
   $('hab-lista').innerHTML = '<div class="carregando">Carregando…</div>';
   try { receber(await chamar('profHabilidades', hb.serie)); } catch (e) {
     $('hab-lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
@@ -212,6 +234,7 @@ export function montarHabilidades(el) {
   $('hab-importar').onclick = () => acao($('hab-importar'), async () => {
     const r = await chamar('profImportarMaterialHabilidade', $('hab-json').value);
     $('hab-json').value = '';
+    invalidarDetalhe(r.id);
     aviso(`✔ ${r.habilidade}: ${r.exercicios} exercício(s) importado(s), ocultos até você liberar${r.ficha ? ' · ficha salva' : ''}.`);
     if (r.serie !== hb.serie) { hb.serie = r.serie; $('hab-serie').value = r.serie; }
     receber(r);
@@ -227,6 +250,7 @@ export function montarHabilidades(el) {
       if (!confirm(`Excluir a habilidade "${h ? h.nome : ''}"? Ela sai das listas (fichas, exercícios e notas já registradas ficam guardados).`)) return;
       acao(b, async () => {
         if (hb.aberta === b.dataset.habExcluirHab) { hb.aberta = ''; $('hab-detalhe').innerHTML = ''; }
+        invalidarDetalhe(b.dataset.habExcluirHab);
         receber(await chamar('profExcluirHabilidade', b.dataset.habExcluirHab));
         aviso('🗑 Habilidade excluída.');
       });
@@ -236,6 +260,7 @@ export function montarHabilidades(el) {
       if (!confirm('Apagar este exercício?')) return;
       acao(b, async () => {
         hb.exs = await chamar('profExcluirExercicio', b.dataset.habExcluir);
+        if (hb.aberta) invalidarDetalhe(hb.aberta);
         receber(await chamar('profHabilidades', hb.serie));
         aviso('🗑 Exercício apagado.');
       });
@@ -249,14 +274,17 @@ export function montarHabilidades(el) {
       case 'cancelar-ficha': hb.editando = false; desenharDetalhe(); break;
       case 'salvar-ficha': acao(b, async () => {
         const r = await chamar('profSalvarFicha', h.id, lerFichaForm());
+        invalidarDetalhe(h.id);
         hb.editando = false; receber(r); aviso('💾 Ficha salva.');
       }); break;
       case 'restaurar-ficha':
         if (!confirm(h.temPadrao ? 'Voltar à ficha padrão? A sua edição será perdida.' : 'Apagar a ficha desta habilidade?')) return;
-        acao(b, async () => { receber(await chamar('profRestaurarFicha', h.id)); aviso(h.temPadrao ? '↩ Ficha padrão restaurada.' : '🗑 Ficha apagada.'); }); break;
+        acao(b, async () => { invalidarDetalhe(h.id); receber(await chamar('profRestaurarFicha', h.id)); aviso(h.temPadrao ? '↩ Ficha padrão restaurada.' : '🗑 Ficha apagada.'); }); break;
       case 'liberar': case 'ocultar': acao(b, async () => {
+        invalidarDetalhe(h.id);
         receber(await chamar('profLiberarMaterialHabilidade', h.id, b.dataset.hab === 'liberar'));
         hb.exs = await chamar('profExerciciosHabilidade', h.id);
+        cacheDetalhes.set(h.id, { pedido: hb.pedido, exs: hb.exs });
         desenharDetalhe();
         aviso(b.dataset.hab === 'liberar' ? '✅ Exercícios liberados para os treinos.' : '🙈 Exercícios ocultos.');
       }); break;

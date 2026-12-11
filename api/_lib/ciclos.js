@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { db, erro, ehTurmaTeste, ehEmailTeste } from './base.js';
 import { casosDaLista } from './casos.js';
 import { agruparMissoes, degrauDoAluno } from './degraus.js';
-import { idResposta, calcularNiveis } from './questionarios.js';
+import { idResposta, calcularNiveis, recalcularResumosNiveis } from './questionarios.js';
 import { habilidadeDe } from './habilidades.js';
 import { LIMIAR_DIFICULDADE } from './dificuldades.js';
 
@@ -120,12 +120,20 @@ async function gravarNotasCiclo(ciclo, emails, fechando) {
   const refs = emails.map((e) => db().collection('respostas').doc(idResposta(ciclo.id, e)));
   const existentes = await db().getAll(...refs);
   const lote = db().batch();
+  const emailsAlterados = [];
   emails.forEach((email, i) => {
     const r = resultadoNoCiclo(ciclo, email, missoes, prim.get(email));
     const semReforco = ciclo.reforco > 0 && !reforcosDe(ciclo, email);
     const completo = !semReforco && r.itens.length > 0 && r.itens.every((x) => x.noPrazo);
-    if (r.nota === null || (!fechando && !completo)) { if (existentes[i].exists) lote.delete(refs[i]); return; }
+    if (r.nota === null || (!fechando && !completo)) {
+      if (existentes[i].exists) {
+        lote.delete(refs[i]);
+        if (typeof existentes[i].get('percentual') === 'number') emailsAlterados.push(email);
+      }
+      return;
+    }
     const antes = existentes[i].exists ? existentes[i].data() : null;
+    if (!antes || typeof antes.percentual !== 'number' || antes.percentual !== r.nota) emailsAlterados.push(email);
     lote.set(refs[i], {
       questionarioId: ciclo.id, email, turma: ciclo.turma, pontuacao: Math.round(r.nota * r.itens.length), total: 100 * r.itens.length,
       percentual: r.nota, origem: 'jogos', respondidoEm: antes ? antes.respondidoEm : new Date(),
@@ -133,6 +141,7 @@ async function gravarNotasCiclo(ciclo, emails, fechando) {
     });
   });
   await lote.commit();
+  await recalcularResumosNiveis(emailsAlterados);
 }
 
 /** Quando o aluno conclui a 1ª jogada de um caso: atualiza as notas dos ciclos abertos da turma que têm esse caso. */
@@ -188,7 +197,7 @@ const emailsDaTurma = async (turma) => (await db().collection('alunos').where('t
 
 /** Ciclos como "avaliações" do tipo Jogos (relatórios). */
 export async function ciclosComoAvaliacoes() {
-  return (await db().collection('ciclos').get()).docs.map((d) => {
+  return (await db().collection('ciclos').select('id', 'serie', 'mes', 'titulo', 'turma').get()).docs.map((d) => {
     const c = d.data();
     return { id: c.id, tipo: 'jogos', serie: c.serie, mes: c.mes, titulo: c.titulo + ' · ' + c.turma, questoes: [], tda: null };
   });
@@ -308,10 +317,11 @@ export async function profProrrogarCiclo(eu, id, email, data) {
 export async function profResultadosCiclo(eu, id) {
   exigirProfessor(eu);
   const c = await lerCiclo(id);
-  const [casos, alunosSnap, notasSnap, niv] = await Promise.all([
+  const [casos, alunosSnap, notasSnap] = await Promise.all([
     casosDaLista(), db().collection('alunos').where('turma', '==', c.turma).get(),
-    db().collection('respostas').where('questionarioId', '==', c.id).get(), calcularNiveis(),
+    db().collection('respostas').where('questionarioId', '==', c.id).get(),
   ]);
+  const niv = await calcularNiveis(alunosSnap.docs);
   const missoes = await missoesDoBanco(casos);
   const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const prim = await primeirasDos(alunos.map((a) => a.email));

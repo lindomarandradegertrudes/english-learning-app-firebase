@@ -19,6 +19,17 @@ let timer = null;
 let salvando = null;
 let editandoAula = '';
 let editandoPeriodo = '';
+const cacheDiarias = new Map();
+
+function registrarDadosCache() {
+  if (!dados) return;
+  cacheDiarias.set(`${dados.turma || ''}|${dados.periodo ? dados.periodo.id : ''}`, dados);
+  cacheDiarias.set('__inicial', dados);
+}
+
+function invalidarCacheDiarias() {
+  cacheDiarias.clear();
+}
 
 const dataBr = (s) => (s ? s.split('-').reverse().join('/') : '');
 const diaMes = (s) => dataBr(s).slice(0, 5);
@@ -124,9 +135,25 @@ function desenhar() { desenharTopo(); desenharGrade(); desenharPeriodos(); }
 
 async function carregar(turma, periodoId) {
   await salvarAgora();
+  const chave = `${turma || ''}|${periodoId || ''}`;
+  if (!turma && !periodoId) {
+    if (dados) {
+      pendentes = {};
+      desenhar();
+      return;
+    }
+  } else if (cacheDiarias.has(chave)) {
+    dados = cacheDiarias.get(chave);
+    pendentes = {};
+    desenhar();
+    return;
+  }
   dados = await chamar('profDiariasDados', turma || localStorage.getItem('diarias:turma') || '', periodoId || '');
   if (dados.turma) localStorage.setItem('diarias:turma', dados.turma);
   pendentes = {};
+  cacheDiarias.set(`${dados.turma || ''}|${dados.periodo ? dados.periodo.id : ''}`, dados);
+  if (!turma && !periodoId) cacheDiarias.set('__inicial', dados);
+  cacheDiarias.set(chave, dados);
   desenhar();
 }
 
@@ -154,6 +181,7 @@ async function salvarAgora() {
         if (s) dados.marcacoes[k] = s; else delete dados.marcacoes[k];
         if (pendentes[k] === s) delete pendentes[k];
       });
+      registrarDadosCache();
       estadoSalvar(Object.keys(pendentes).length ? '…' : '✅ Salvo');
       aviso('');
     } catch (e) {
@@ -258,7 +286,7 @@ export function montarDiarias(el) {
       const p = dados.periodo;
       const fechar = p.status !== 'fechado';
       if (fechar && !confirm(`Fechar o período "${p.nome}"? As marcações ficam travadas (dá para reabrir depois).`)) return;
-      acao(b, async () => { await salvarAgora(); await chamar('profFecharPeriodo', p.id, fechar); await carregar(dados.turma, p.id); aviso(fechar ? '🔒 Período fechado.' : 'Período reaberto.'); });
+      acao(b, async () => { await salvarAgora(); await chamar('profFecharPeriodo', p.id, fechar); invalidarCacheDiarias(); await carregar(dados.turma, p.id); aviso(fechar ? '🔒 Período fechado.' : 'Período reaberto.'); });
     }
   });
 
@@ -268,6 +296,8 @@ export function montarDiarias(el) {
     await salvarAgora();
     const era = editandoAula;
     dados = await chamar('profSalvarAula', { id: editandoAula, turma: dados.turma, data: $('aula-data').value, descricao: $('aula-desc').value, periodoId: dados.periodo && dados.periodo.id });
+    invalidarCacheDiarias();
+    registrarDadosCache();
     pendentes = {};
     limparAula();
     desenhar();
@@ -300,6 +330,8 @@ export function montarDiarias(el) {
       acao(b, async () => {
         await salvarAgora();
         dados = await chamar('profExcluirAula', a.id, dados.periodo.id);
+        invalidarCacheDiarias();
+        registrarDadosCache();
         pendentes = {};
         if (editandoAula === a.id) limparAula();
         desenhar();
@@ -313,6 +345,7 @@ export function montarDiarias(el) {
   $('salvar-periodo').onclick = () => acao($('salvar-periodo'), async () => {
     const era = editandoPeriodo;
     await chamar('profSalvarPeriodo', { id: editandoPeriodo, nome: $('per-nome').value, inicio: $('per-inicio').value, fim: $('per-fim').value });
+    invalidarCacheDiarias();
     limparPeriodo();
     await carregar(dados.turma, era || (dados.periodo && dados.periodo.id));
     aviso(era ? '✅ Período alterado.' : '✅ Período criado.', false, 'aviso-periodos');
@@ -333,6 +366,7 @@ export function montarDiarias(el) {
       if (!confirm(`Excluir o período "${p.nome}"? As aulas e marcações continuam guardadas (aparecem de novo se você criar um período com essas datas).`)) return;
       acao(b, async () => {
         await chamar('profExcluirPeriodo', p.id);
+        invalidarCacheDiarias();
         if (editandoPeriodo === p.id) limparPeriodo();
         await carregar(dados.turma, '');
         aviso('Período excluído.', false, 'aviso-periodos');
@@ -342,6 +376,7 @@ export function montarDiarias(el) {
 
   $('salvar-fx').onclick = () => acao($('salvar-fx'), async () => {
     dados.faixas = await chamar('profSalvarFaixasDiarias', $('fx-verde').value, $('fx-amarelo').value, $('fx-laranja').value);
+    registrarDadosCache();
     desenhar();
     aviso('✅ Faixas salvas.', false, 'aviso-fx');
   }, 'aviso-fx');

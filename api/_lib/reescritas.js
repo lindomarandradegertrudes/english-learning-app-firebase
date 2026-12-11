@@ -12,7 +12,7 @@
  * fica igual para todos do grupo que podem reescrever.
  */
 import { db, erro, ehTurmaTeste } from './base.js';
-import { idResposta, pct, horaMin, normalizarSaidas, TOLERANCIA_ENVIO_MS } from './questionarios.js';
+import { idResposta, pct, horaMin, normalizarSaidas, TOLERANCIA_ENVIO_MS, recalcularResumosNiveis } from './questionarios.js';
 import { lerTda, profResultadosTda, alunoAbrirTda, alvosDaCorrecao } from './tdas.js';
 import { ehGrupo, equipeDoAluno, estadoEquipe, salvarNaEquipe } from './equipes.js';
 import { limparHtml, textoPuro, MAX_HTML } from './html.js';
@@ -82,6 +82,7 @@ async function atualizarNotaQueVale(q, email) {
   const r = rw.exists && rw.data().correcao ? rw.data().correcao.percentual : -1;
   const x = rec.exists && rec.data().concluidaEm && rec.data().nota != null ? rec.data().nota * 10 : -1;
   await ref.update({ percentualTda: tda, percentual: Math.max(tda, r, x), percentualRec: x >= 0 ? x : null });
+  await recalcularResumosNiveis([email]);
 }
 export { atualizarNotaQueVale };
 

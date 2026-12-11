@@ -6,6 +6,7 @@ import { $, esc } from './comum.js';
 import { chamar } from './servidor.js';
 
 let dados = null;
+let carregando = false;
 
 function aviso(texto, ehErro) {
   $('aviso-at').className = 'aviso-pagina' + (ehErro ? ' erro' : '');
@@ -26,7 +27,13 @@ function desenhar() {
 }
 
 export async function abrirAlunoTeste() {
+  if (dados || carregando) {
+    if (dados) desenhar();
+    return;
+  }
+  carregando = true;
   try { dados = await chamar('profAlunoTeste'); desenhar(); } catch (e) { aviso(e.message, true); }
+  finally { carregando = false; }
 }
 
 async function acao(b, fn) {

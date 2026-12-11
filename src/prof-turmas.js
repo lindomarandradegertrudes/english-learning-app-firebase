@@ -75,9 +75,13 @@ function desenharTurma() {
       <button class="btn" type="button" id="tm-add">Adicionar à ${esc(escolhida)}</button></p></div>`;
 }
 
-/** Ao abrir a aba: relê sempre (os números mudam com os cadastros e as notas). */
+/** Reutiliza os dados durante a sessão; uma nova carga acontece ao recarregar a página. */
 export async function abrirTurmas() {
-  try { dados = await chamar('profTurmas'); desenhar(); } catch (e) { $('tm-series').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`; }
+  if (dados) { desenhar(); return; }
+  try {
+    dados = await chamar('profTurmas');
+    desenhar();
+  } catch (e) { $('tm-series').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`; }
 }
 
 async function recarregar() { dados = await chamar('profTurmas'); desenhar(); mudou(); }

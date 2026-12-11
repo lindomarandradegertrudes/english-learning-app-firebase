@@ -29,7 +29,7 @@ async function docsDaTurma(turma) {
 
 async function alunosDaTurma(turma) {
   const s = await db().collection('alunos').where('turma', '==', turma).get();
-  return s.docs.map((d) => ({ email: d.data().email, nome: d.data().nome }));
+  return s.docs.map((d) => ({ email: d.data().email, nome: d.data().nome, resumoNivel: d.data().resumoNivel }));
 }
 
 /** Grupos mais recentes da turma (só com quem ainda está na turma): { mes, grupos: [{ numero, membros }] } ou null. */
@@ -69,11 +69,12 @@ export async function alunoMeuGrupo(eu) {
 export async function profGruposResumo(eu, mes) {
   exigirProfessor(eu);
   mes = validarMes(mes);
-  const [porSerie, n, alunosSnap, gruposSnap] = await Promise.all([
-    turmasPorSerie(), calcularNiveis(),
-    db().collection('alunos').select('turma', 'email').get(),
+  const [porSerie, alunosSnap, gruposSnap] = await Promise.all([
+    turmasPorSerie(),
+    db().collection('alunos').select('turma', 'email', 'resumoNivel').get(),
     db().collection('grupos').select('turma', 'mes', 'aplicadoEm').get(),
   ]);
+  const n = await calcularNiveis(alunosSnap.docs);
   const alunos = alunosSnap.docs.map((d) => d.data());
   const docs = gruposSnap.docs.map((d) => d.data());
   return Object.keys(porSerie).sort().flatMap((serie) => porSerie[serie].map((turma) => {
@@ -95,7 +96,8 @@ export async function profGruposTurma(eu, turma, mes) {
   mes = validarMes(mes);
   const turmas = Object.values(await turmasPorSerie()).flat();
   if (!turmas.includes(turma)) throw erro('Turma não encontrada.');
-  const [alunos, n, atuais] = await Promise.all([alunosDaTurma(turma), calcularNiveis(), gruposAtuaisDaTurma(turma, mes)]);
+  const [alunos, atuais] = await Promise.all([alunosDaTurma(turma), gruposAtuaisDaTurma(turma, mes)]);
+  const n = await calcularNiveis(alunos);
   return {
     turma, mes,
     tamanho: atuais ? atuais.tamanho : TAMANHO_PADRAO,

@@ -25,6 +25,7 @@ let turmaVista = '';
 let turmasTodas = [];
 let busca = '';
 let editando = null; // e-mail do aluno em edição ('' = novo)
+let alunosEmCache = false;
 
 function aviso(texto, ehErro, id) {
   const el = $(id || 'aviso');
@@ -137,15 +138,25 @@ function desenharFormAluno() {
     ${editando ? '<p class="pt">Se mudar o e-mail, todo o histórico (notas, entregas, jogadas, grupos) vai para o e-mail novo. Trocar a turma leva as notas junto.</p>' : ''}`;
 }
 
-function receberAlunos(r) { alunos = r.alunos; faixas = r.faixas; if (r.turmas) turmasTodas = r.turmas; desenharAlunos(); }
+function receberAlunos(r) {
+  alunos = r.alunos;
+  faixas = r.faixas;
+  if (r.turmas) turmasTodas = r.turmas;
+  alunosEmCache = true;
+  desenharAlunos();
+}
 
 async function abrirAlunos() {
-  if (abrirAlunos.feito) return;
-  abrirAlunos.feito = true;
+  if (alunosEmCache || abrirAlunos.carregando) {
+    if (alunosEmCache) desenharAlunos();
+    return;
+  }
+  abrirAlunos.carregando = true;
   if (!equipe) { abrirVirada(); abrirMigracao(); }
   try { receberAlunos(await chamar('profListarAlunos')); } catch (e) {
-    abrirAlunos.feito = false;
     $('lista-alunos').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
+  } finally {
+    abrirAlunos.carregando = false;
   }
 }
 
@@ -311,7 +322,7 @@ async function abrirJogos() {
       <div id="trilha"><div class="carregando">Carregando…</div></div></div>
     </div>`;
 
-  montarTurmas($('aba-turmas'), () => { abrirAlunos.feito = false; });
+  montarTurmas($('aba-turmas'), () => { alunosEmCache = false; });
   montarQuestionarios($('aba-questionarios'));
   montarDiarias($('aba-diarias'));
   montarGrupos($('aba-grupos'));
@@ -320,8 +331,8 @@ async function abrirJogos() {
   montarRelJogos($('aba-reljogos'));
   montarConfig($('aba-config'));
   montarAlunoTeste($('aba-alunoteste'));
-  montarVirada($('virada-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
-  montarMigracao($('migracao-area'), () => { abrirAlunos.feito = false; abrirAlunos(); });
+  montarVirada($('virada-area'), () => { alunosEmCache = false; abrirAlunos(); });
+  montarMigracao($('migracao-area'), () => { alunosEmCache = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
   const h = location.hash.slice(1);
   if (h === 'tdas') mostrarAba('questionarios', 'tdas');

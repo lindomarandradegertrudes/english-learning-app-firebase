@@ -54,6 +54,7 @@ test('questionários', async (t) => {
     assert.ok(!JSON.stringify(a).includes('correta'), 'o gabarito não vai para o aluno');
     assert.match(await falha(quest.alunoResponder(ana, 'q-teste-1', [0, 1, null, 3], null, false)), /Responda todas/);
     await quest.alunoResponder(ana, 'q-teste-1', [0, 1, 0, 3], { vezes: 2, segundos: 40 }, false);
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 75, avaliacoes: 1 });
     assert.match(await falha(quest.alunoResponder(ana, 'q-teste-1', [0, 1, 2, 3], null, false)), /já respondeu/);
     assert.equal((await quest.alunoListarQuestionarios(ana)).length, 0, 'respondido sai da lista');
   });
@@ -91,8 +92,10 @@ test('questionários', async (t) => {
     r = await quest.profLancarRespostas(prof, 'q-teste-1', [{ email: bia.email, valor: '2' }]);
     b = r.alunos.find((x) => x.email === bia.email);
     assert.equal(b.resposta.percentual, 50);
+    assert.deepEqual((await db().collection('alunos').doc(bia.email).get()).get('resumoNivel'), { versao: 1, soma: 50, avaliacoes: 1 });
     r = await quest.profExcluirResposta(prof, 'q-teste-1', bia.email);
     assert.equal(r.alunos.find((x) => x.email === bia.email).resposta, null);
+    assert.deepEqual((await db().collection('alunos').doc(bia.email).get()).get('resumoNivel'), { versao: 1, soma: 0, avaliacoes: 0 });
   });
 
   await t.test('níveis na lista de alunos e faixas', async () => {
@@ -104,6 +107,10 @@ test('questionários', async (t) => {
     await quest.profSalvarFaixas(prof, { faixaBasico: 30, faixaIntermediario: 50, faixaAvancado: 70 });
     l = await alunos.profListarAlunos(prof);
     assert.equal(l.alunos.find((x) => x.email === ana.email).nivel, 'Avançado');
+    await db().collection('alunos').doc(ana.email).update({ email: 'email-legado@escola.test', resumoNivel: null });
+    assert.equal((await quest.calcularNiveis()).niveis[ana.email].media, 75, 'reconstrói o resumo quando ele não existe');
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 75, avaliacoes: 1 });
+    await db().collection('alunos').doc(ana.email).update({ email: ana.email });
   });
 
   await t.test('reimportar com respostas não troca as questões; excluir apaga as respostas', async () => {
@@ -112,6 +119,7 @@ test('questionários', async (t) => {
     const l = await quest.profExcluirQuestionario(prof, 'q-teste-1');
     assert.equal(l.length, 0);
     assert.equal((await db().collection('respostas').get()).size, 0);
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 0, avaliacoes: 0 });
     assert.match(await falha(quest.profListarQuestionarios(ana)), /Só o professor/);
     for (const x of [ana, bia, caio]) await db().collection('alunos').doc(x.email).delete();
     await db().collection('config').doc('geral').delete();

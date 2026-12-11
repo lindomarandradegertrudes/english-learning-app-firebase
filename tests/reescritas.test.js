@@ -81,6 +81,7 @@ test('Reescrita', async (t) => {
     assert.equal(l.correcao.percentual, 50, 'nota da 1ª entrega');
     assert.equal(l.correcao.vale, 87.5);
     assert.equal((await nota(ana)).percentual, 87.5);
+    assert.deepEqual((await db().collection('alunos').doc(ana.email).get()).get('resumoNivel'), { versao: 1, soma: 87.5, avaliacoes: 1 });
     const a = await tdas.alunoAbrirTda(ana, 'rw-tda');
     assert.equal(a.reescrita.corrigida, true);
     assert.equal(a.reescrita.aberta, false);

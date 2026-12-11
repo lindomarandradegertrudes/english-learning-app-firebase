@@ -56,7 +56,7 @@ export function sugestao(turma) {
 }
 
 async function alunosReais() {
-  return (await db().collection('alunos').get()).docs.map((d) => d.data()).filter((a) => !ehTeste(a));
+  return (await db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'porLink').get()).docs.map((d) => d.data()).filter((a) => !ehTeste(a));
 }
 
 /** Quantos continuam, saem e estão sem turma no rascunho (em relação aos alunos de hoje). */
@@ -167,7 +167,7 @@ export async function profVirarAno(eu, confirmacao) {
   if (String(confirmacao || '').trim().toUpperCase() !== frase) throw erro('Confirmação incorreta: digite ' + frase + '.');
   if (!arquivoValido(e.arquivo)) throw erro('Baixe o arquivo do ano (passo 1) antes: ele precisa ter sido feito nas últimas 24 horas.');
   if (!e.plano.length) throw erro('Monte e salve a promoção (passo 2) antes de virar o ano.');
-  const alunos = await db().collection('alunos').get();
+  const alunos = await db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'porLink').get();
   const reais = alunos.docs.map((d) => d.data()).filter((a) => !ehTeste(a));
   const sit = situacao(reais, e.plano);
   if (sit.sem) throw erro(`${sit.sem} aluno(s) sem turma no rascunho da promoção (alunos novos ou sem escolha). Abra a promoção, escolha e salve.`);

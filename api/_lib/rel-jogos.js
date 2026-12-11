@@ -19,6 +19,13 @@ export const TENDENCIA_MIN = 10;
 export const ITENS_TENDENCIA = 4;
 const SERIE_TODAS = 'todas';
 const CAMPOS_JOGADA = ['casoId', 'email', 'numero', 'status', 'pontos', 'concluidoEm', 'iniciadoEm', 'professor'];
+const CACHE_MS = 60000;
+const cacheAtivo = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+const cacheOpcoes = new Map();
+const cacheMissoes = new Map();
+const cacheCaso = new Map();
+const cacheAluno = new Map();
+const cacheCoord = new Map();
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const ehTeste = (a) => /teste/i.test((a && a.nome) || '');
@@ -77,13 +84,15 @@ export async function profSalvarTrimestres(eu, lista) {
   });
   if (limpos[1].inicio <= limpos[0].fim || limpos[2].inicio <= limpos[1].fim) throw erro('Os trimestres não podem se sobrepor: cada um deve começar depois do fim do anterior.');
   await db().collection('config').doc('geral').set({ trimestresJogos: JSON.stringify(limpos) }, { merge: true });
+  cacheOpcoes.clear();
+  cacheCoord.clear();
   return limpos;
 }
 
 // ---------- Leitura comum ----------
 
 async function alunosReais() {
-  return (await db().collection('alunos').get()).docs.map((d) => d.data()).filter((a) => !ehTeste(a))
+  return (await db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'resumoNivel').get()).docs.map((d) => d.data()).filter((a) => !ehTeste(a))
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
@@ -103,7 +112,8 @@ async function jogadasDe(emails, comEstado) {
 
 /** Tudo o que a coordenação e a planilha usam. */
 async function contexto(comEstado) {
-  const [alunos, casos, niv, cs] = await Promise.all([alunosReais(), casosDaLista(), calcularNiveis(), db().collection('ciclos').get()]);
+  const [alunos, casos, cs] = await Promise.all([alunosReais(), casosDaLista(), db().collection('ciclos').get()]);
+  const niv = await calcularNiveis(alunos);
   const jogadas = await jogadasDe(alunos.map((a) => a.email), comEstado);
   const porId = new Map(casos.map((c) => [c.id, c]));
   return {
@@ -126,17 +136,24 @@ function trilhaDo(casos, primeiras) {
 
 export async function profRelJogosOpcoes(eu) {
   exigirProfessor(eu);
+  const atual = cacheOpcoes.get(eu.email);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const [alunos, trimestres] = await Promise.all([alunosReais(), lerTrimestres()]);
-  return {
+  const v = {
     turmas: turmasDe(alunos), trimestres, hoje: isoSP(new Date()),
     alunos: alunos.map((a) => ({ email: a.email, nome: a.nome, turma: a.turma })),
   };
+  if (cacheAtivo()) cacheOpcoes.set(eu.email, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 /** Casos que a turma jogou ou que estão num ciclo dela (os dos ciclos primeiro, do mais recente). */
 export async function profRelJogosMissoes(eu, turma) {
   exigirProfessor(eu);
   turma = String(turma || '');
+  const chave = eu.email + '|' + turma;
+  const atual = cacheMissoes.get(chave);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const alunos = (await alunosReais()).filter((a) => a.turma === turma);
   if (!alunos.length) throw erro('Turma sem alunos.');
   const serie = alunos[0].serie;
@@ -156,7 +173,7 @@ export async function profRelJogosMissoes(eu, turma) {
     if (!ciclos.has(k)) ciclos.set(k, []);
     if (!ciclos.get(k).includes(c.titulo)) ciclos.get(k).push(c.titulo);
   }));
-  return grupos.filter((g) => jogaram.has(g.missao) || ciclos.has(g.missao)).map((g) => ({
+  const v = grupos.filter((g) => jogaram.has(g.missao) || ciclos.has(g.missao)).map((g) => ({
     missao: g.missao, titulo: g.titulo, tipo: g.serie === SERIE_TODAS ? 'trilha' : 'ano', mes: g.mes, ordem: g.ordem, numero: g.numero || '',
     ciclos: ciclos.get(g.missao) || [], jogaram: jogaram.has(g.missao) ? jogaram.get(g.missao).size : 0,
   })).sort((a, b) => {
@@ -164,6 +181,8 @@ export async function profRelJogosMissoes(eu, turma) {
     if (a.tipo === 'trilha') return a.ordem - b.ordem;
     return (b.ciclos.length ? 1 : 0) - (a.ciclos.length ? 1 : 0) || String(b.mes).localeCompare(String(a.mes)) || a.titulo.localeCompare(b.titulo);
   });
+  if (cacheAtivo()) cacheMissoes.set(chave, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- 1. Turma por caso ----------
@@ -171,6 +190,10 @@ export async function profRelJogosMissoes(eu, turma) {
 export async function profRelTurmaCaso(eu, turma, missao) {
   exigirProfessor(eu);
   turma = String(turma || '');
+  missao = String(missao || '');
+  const chave = eu.email + '|' + turma + '|' + missao;
+  const atual = cacheCaso.get(chave);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const versoes = (await casosDaLista()).filter((c) => c.missao === String(missao || ''));
   if (!versoes.length) throw erro('Caso não encontrado.');
   const r = await profResultadosCaso(eu, versoes[0].id, turma);
@@ -185,8 +208,8 @@ export async function profRelTurmaCaso(eu, turma, missao) {
   const concl = linhas.filter((l) => l.situacao === 'concluido');
   const porDegrau = { 1: 0, 2: 0, 3: 0 };
   linhas.forEach((l) => { if (l.degrau) porDegrau[l.degrau] = (porDegrau[l.degrau] || 0) + 1; });
-  return {
-    caso: { missao: String(missao), titulo: r.caso.titulo, tipo: r.caso.serie === SERIE_TODAS ? 'trilha' : 'ano', mes: r.caso.mes, numero: versoes[0].numero || '' },
+  const v = {
+    caso: { missao, titulo: r.caso.titulo, tipo: r.caso.serie === SERIE_TODAS ? 'trilha' : 'ano', mes: r.caso.mes, numero: versoes[0].numero || '' },
     turma, temDegrau: r.temDegrau,
     ciclo: ciclo ? { titulo: ciclo.titulo, prazo: ciclo.prazo, status: ciclo.status } : null,
     resumo: {
@@ -201,6 +224,8 @@ export async function profRelTurmaCaso(eu, turma, missao) {
       travas: v.cadeados.map((t) => ({ n: t.n, titulo: t.titulo, habilidade: t.habilidade, chegaram: t.chegaram, acerto: t.acerto, erros: t.erros, dicas: t.dicas, revelados: t.revelados, retomar: t.retomar })),
     })),
   };
+  if (cacheAtivo()) cacheCaso.set(chave, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- 2. Evolução do aluno nos jogos ----------
@@ -232,6 +257,9 @@ export function tendenciasHabilidades(email, serie, ctx) {
 export async function profRelEvolucaoJogos(eu, email) {
   exigirProfessor(eu);
   email = String(email || '').toLowerCase();
+  const chave = eu.email + '|' + email;
+  const atual = cacheAluno.get(chave);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const s = await db().collection('alunos').doc(email).get();
   if (!s.exists) throw erro('Aluno não encontrado.');
   const a = s.data();
@@ -253,7 +281,7 @@ export async function profRelEvolucaoJogos(eu, email) {
   });
   const ano = jogadas.filter((j) => Number(j.numero) === 1 && j.status === 'concluido' && tipoDe(j.casoId, porId) === 'ano');
   const reforcos = jogadas.filter((j) => tipoDe(j.casoId, porId) === 'reforco');
-  return {
+  const v = {
     nome: a.nome, turma: a.turma, serie: a.serie, nivel,
     degrau: historicoDegrau(nivel, jogadas, comDegrau),
     ciclos,
@@ -262,6 +290,8 @@ export async function profRelEvolucaoJogos(eu, email) {
     reforco: { sessoes: reforcos.length, concluidas: reforcos.filter((j) => j.status === 'concluido').length },
     habilidades: tendenciasHabilidades(email, a.serie, dctx),
   };
+  if (cacheAtivo()) cacheAluno.set(chave, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- 3. Resumo para a coordenação (por trimestre) ----------
@@ -271,6 +301,9 @@ const FONTES_JOGO = new Set(['jogos', 'trilha', 'reforco']);
 export async function profRelCoordenacao(eu, indice) {
   exigirProfessor(eu);
   const i = Number(indice) || 0;
+  const chave = eu.email + '|' + i;
+  const atual = cacheCoord.get(chave);
+  if (cacheAtivo() && atual && atual.ate > Date.now()) return atual.v;
   const tri = (await lerTrimestres())[i];
   if (!tri) throw erro('Trimestre inválido.');
   const dentro = (dia) => !!dia && dia >= tri.inicio && dia <= tri.fim;
@@ -331,7 +364,9 @@ export async function profRelCoordenacao(eu, indice) {
       casosAno: soma('casosAno'), trilha: soma('trilha'), reforco: soma('reforco'),
     };
   });
-  return { trimestre: tri, indice: i, gerado: dataBr(new Date()), temTrilha: ctx.casos.some((c) => c.serie === SERIE_TODAS), turmas, series };
+  const v = { trimestre: tri, indice: i, gerado: dataBr(new Date()), temTrilha: ctx.casos.some((c) => c.serie === SERIE_TODAS), turmas, series };
+  if (cacheAtivo()) cacheCoord.set(chave, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 // ---------- 4. Planilha (o navegador monta o .xlsx) ----------

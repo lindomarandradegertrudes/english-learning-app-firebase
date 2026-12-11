@@ -3,13 +3,13 @@
  * também pode se cadastrar sozinho pelo link do app (nome + turma), como no app antigo, enquanto o cadastro estiver aberto.
  *
  * Coleção (só o servidor lê e grava):
- *   alunos/{email}  { email, nome, turma, serie, criadoEm, atualizadoEm, porLink? }
+ *   alunos/{email}  { email, nome, turma, serie, criadoEm, atualizadoEm, porLink?, resumoNivel? }
  *   turmas/{turma}  { turma, serie, criadaEm } — turmas criadas na aba Turmas (a turma também existe se tiver aluno)
  *   config/geral.cadastroFechado = true quando o professor fecha o cadastro pelo link (começa aberto)
  * A turma é "6ºA", "7ºB"...; a série ("6º") vem da turma e decide quais casos o aluno vê.
  */
 import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
-import { calcularNiveis } from './questionarios.js';
+import { calcularNiveis, recalcularResumosNiveis } from './questionarios.js';
 
 const MINUSCULAS = ['da', 'de', 'do', 'das', 'dos', 'e'];
 const MAX_LINHAS = 2000;
@@ -76,30 +76,36 @@ export function lerLista(texto, dominios) {
 }
 
 async function lista() {
-  const s = await db().collection('alunos').get();
-  return s.docs.map((d) => d.data())
-    .map((a) => ({ email: a.email, nome: a.nome, turma: a.turma }))
+  const s = await db().collection('alunos').select('nome', 'turma', 'resumoNivel').get();
+  return s.docs.map((d) => ({
+    email: d.id, nome: d.get('nome'), turma: d.get('turma'), resumoNivel: d.get('resumoNivel'),
+  }))
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
 }
 
+let cadastroCache = null;
 export async function cadastroAberto() {
+  if (cadastroCache && cadastroCache.ate > Date.now()) return cadastroCache.v;
   const s = await db().collection('config').doc('geral').get();
-  return !(s.exists && s.data().cadastroFechado === true);
+  cadastroCache = { v: !(s.exists && s.data().cadastroFechado === true), ate: Date.now() + 60000 };
+  return cadastroCache.v;
 }
 
 /** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
-  const [alunos, n, aberto, docsTurmas] = await Promise.all([
-    lista(), calcularNiveis(), cadastroAberto(), db().collection('turmas').select().get(),
-  ]);
+  const [alunos, aberto, docsTurmas] = await Promise.all([lista(), cadastroAberto(), db().collection('turmas').select().get()]);
+  const n = await calcularNiveis(alunos);
   const turmas = combinarTurmas(alunos.map((a) => a.turma), docsTurmas.docs.map((d) => d.id));
   cachearTurmas(turmas);
   return {
     faixas: n.faixas,
     cadastroAberto: aberto,
     turmas,
-    alunos: alunos.map((a) => ({ ...a, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) })),
+    alunos: alunos.map((a) => {
+      const { resumoNivel, ...publico } = a;
+      return { ...publico, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) };
+    }),
   };
 }
 
@@ -120,6 +126,7 @@ export async function profImportarAlunos(eu, texto) {
     });
     await lote.commit();
   }
+  await recalcularResumosNiveis(alunos.filter((a) => !existentes.has(a.email)).map((a) => a.email));
   await garantirTurmas(alunos.map((a) => a.turma));
   esquecerAlunos();
   esquecerTurmas();
@@ -169,6 +176,7 @@ const turmasExistentes = () => listarTurmas();
 export async function profCadastroAberto(eu, aberto) {
   exigirProfessor(eu);
   await db().collection('config').doc('geral').set({ cadastroFechado: !aberto }, { merge: true });
+  cadastroCache = { v: !!aberto, ate: Date.now() + 60000 };
   return { cadastroAberto: !!aberto };
 }
 
@@ -196,5 +204,6 @@ export async function alunoCadastrar(eu, nome, turma) {
     if (e && (e.code === 6 || /already exists/i.test(e.message || ''))) throw erro('Você já está cadastrado. Recarregue a página.');
     throw e;
   }
+  await recalcularResumosNiveis([eu.email]);
   return { nome, turma };
 }

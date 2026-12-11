@@ -28,9 +28,6 @@ function pedir(chave, fn) {
   return null;
 }
 
-/** Ao abrir a aba: os números mudam com as jogadas, então lê tudo de novo. */
-function limparJogos() { rj.cache.clear(); }
-
 const estrelas = (d) => (d ? `<span class="rj-estrela">${'★'.repeat(d)}</span>` : '–');
 function pts(p, sufixo) {
   if (p == null) return '–';
@@ -292,8 +289,7 @@ export function montarRelJogos(el) {
   el.addEventListener('change', (ev) => { mudouJogos(ev); });
 }
 
-/** Ao abrir a aba: recarrega sempre (os números mudam com as jogadas). */
+/** Ao abrir a aba: reutiliza os resultados já carregados nesta sessão da página. */
 export function abrirRelJogos() {
-  limparJogos();
   desenharJogos();
 }

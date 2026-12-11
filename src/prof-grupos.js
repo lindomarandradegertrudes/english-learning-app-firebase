@@ -10,6 +10,8 @@ const NIVEIS = ['Iniciante', 'Básico', 'Intermediário', 'Avançado'];
 const ABREV = { Iniciante: 'Ini', Básico: 'Bás', Intermediário: 'Int', Avançado: 'Av' };
 
 const gr = { turma: null, rascunho: [], alterado: false, tamanho: 5 };
+const resumoEmCache = new Map();
+const turmaEmCache = new Map();
 
 const mesHoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
 const mesBr = (m) => (m ? m.split('-').reverse().join('/') : '');
@@ -33,12 +35,23 @@ const seloNivel = (nivel) => (nivel
 // ---------- Visão geral ----------
 
 async function carregarResumo() {
+  const mes = $('gr-mes').value || mesHoje();
+  const resumoCache = resumoEmCache.get(mes);
+  if (resumoCache) {
+    desenharResumo(resumoCache);
+    return;
+  }
   $('gr-tabela').innerHTML = '<div class="carregando">Carregando…</div>';
   let resumo;
-  try { resumo = await chamar('profGruposResumo', $('gr-mes').value || mesHoje()); } catch (e) {
+  try { resumo = await chamar('profGruposResumo', mes); } catch (e) {
     $('gr-tabela').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
     return;
   }
+  resumoEmCache.set(mes, resumo);
+  desenharResumo(resumo);
+}
+
+function desenharResumo(resumo) {
   $('gr-tabela').innerHTML = resumo.length ? `<div class="table-wrap"><table class="tabela-prof">
     <thead><tr><th>Turma</th><th>Alunos</th><th>Avaliados</th><th>Situação no mês</th><th></th></tr></thead>
     <tbody>${resumo.map((t) => `<tr><td><b>${esc(t.turma)}</b></td><td>${t.alunos}</td>
@@ -53,7 +66,10 @@ async function carregarResumo() {
 // ---------- Turma ----------
 
 async function abrirTurma(turma) {
-  gr.turma = await chamar('profGruposTurma', turma, $('gr-mes').value || mesHoje());
+  const mes = $('gr-mes').value || mesHoje();
+  const chave = mes + '|' + turma;
+  gr.turma = turmaEmCache.get(chave) || await chamar('profGruposTurma', turma, mes);
+  if (!turmaEmCache.has(chave)) turmaEmCache.set(chave, gr.turma);
   gr.tamanho = gr.turma.tamanho;
   carregarRascunho();
   $('gr-geral').hidden = true;
@@ -176,6 +192,12 @@ function lerTamanho() {
   return t;
 }
 
+function atualizarCacheAplicado(r) {
+  const chave = r.mes + '|' + r.turma;
+  turmaEmCache.set(chave, r);
+  resumoEmCache.delete(r.mes);
+}
+
 // ---------- Impressão (só nomes, sem níveis) ----------
 
 function imprimir() {
@@ -254,6 +276,7 @@ export function montarGrupos(el) {
     if (!confirm(`Manter os grupos de ${mesBr(gr.turma.mesVigente)} também em ${mesBr(gr.turma.mes)}?`)) return;
     acao($('gr-manter'), async () => {
       gr.turma = await chamar('profSalvarGrupos', gr.turma.turma, gr.turma.mes, gr.turma.grupos.map((g) => g.membros), gr.turma.tamanho);
+      atualizarCacheAplicado(gr.turma);
       carregarRascunho();
       aviso('✅ Grupos mantidos para este mês.');
     });
@@ -267,6 +290,7 @@ export function montarGrupos(el) {
     if (grandes.length && !confirm(`${grandes.length === 1 ? 'O grupo ' + grandes[0] + ' passou' : 'Os grupos ' + grandes.join(', ') + ' passaram'} do tamanho escolhido (${tamanho}). Aplicar assim mesmo?`)) return;
     acao($('gr-aplicar'), async () => {
       gr.turma = await chamar('profSalvarGrupos', gr.turma.turma, gr.turma.mes, grupos, tamanho);
+      atualizarCacheAplicado(gr.turma);
       carregarRascunho();
       aviso('✅ Grupos aplicados. Os alunos já veem o novo grupo.');
     });

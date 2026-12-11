@@ -46,6 +46,7 @@ export async function alunoApagarTdaTeste(eu, id) {
     ...['entregas', 'respostas', 'rascunhos', 'rascunhosIa', 'reescritas'].map((c) => (l) => l.delete(db().collection(c).doc(k))),
     ...['rascunhos', 'rascunhosIa'].map((c) => (l) => l.delete(db().collection(c).doc(kr))),
   ]);
+  await quest.recalcularResumosNiveis([eu.email]);
   return tdas.alunoAbrirTda(eu, id);
 }
 
@@ -229,5 +230,6 @@ export async function profLimparTeste(eu) {
   });
   EMAILS_TESTE.forEach((e) => ops.push((l) => l.delete(db().collection('fichasLidas').doc(e))));
   await emLotes(ops);
+  await quest.recalcularResumosNiveis(EMAILS_TESTE);
   return profAlunoTeste(eu);
 }

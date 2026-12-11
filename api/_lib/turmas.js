@@ -9,7 +9,7 @@
  */
 import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
 import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas } from './alunos.js';
-import { calcularNiveis, NIVEIS } from './questionarios.js';
+import { calcularNiveis, NIVEIS, recalcularResumosNiveis } from './questionarios.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 
@@ -32,8 +32,9 @@ export async function emLotes(ops) {
 /** Resumo da aba Turmas: por série, cada turma com o nº de alunos e quantos em cada nível. */
 export async function profTurmas(eu) {
   exigirProfessor(eu);
-  const [alunos, n, aberto, docs] = await Promise.all([db().collection('alunos').select('turma', 'nome').get(), calcularNiveis(), cadastroAberto(),
+  const [alunos, aberto, docs] = await Promise.all([db().collection('alunos').select('turma', 'nome', 'email', 'resumoNivel').get(), cadastroAberto(),
     db().collection('turmas').select().get()]);
+  const n = await calcularNiveis(alunos.docs);
   // Turmas que só existiam pelos alunos (ex.: vindas da importação) ganham o registro próprio.
   const comDoc = new Set(docs.docs.map((d) => d.id));
   const turmas = combinarTurmas(alunos.docs.map((d) => d.get('turma')), docs.docs.map((d) => d.id));
@@ -146,7 +147,7 @@ async function moverEmail(antigo, novo) {
   }
   // Grupos e equipes (listas de membros) e ciclos (prorrogações e reforços).
   const troca = (lista) => (lista || []).map((e) => (e === antigo ? novo : e));
-  const gs = await db().collection('grupos').get();
+  const gs = await db().collection('grupos').select('turma', 'mes', 'grupos').get();
   gs.docs.forEach((d) => {
     const g = d.get('grupos') || [];
     if (g.some((x) => (x.membros || []).includes(antigo))) ops.push((l) => l.update(d.ref, { grupos: g.map((x) => ({ ...x, membros: troca(x.membros) })) }));
@@ -157,7 +158,7 @@ async function moverEmail(antigo, novo) {
     if (antigo in nomes) { nomes[novo] = nomes[antigo]; delete nomes[antigo]; }
     ops.push((l) => l.update(d.ref, { membros: troca(d.get('membros')), nomes }));
   });
-  const cs = await db().collection('ciclos').get();
+  const cs = await db().collection('ciclos').select('extensoes', 'reforcos').get();
   cs.docs.forEach((d) => {
     const ext = d.get('extensoes') || [], rf = d.get('reforcos') || [];
     if (ext.some((x) => x.email === antigo) || rf.some((x) => x.email === antigo)) {
@@ -208,6 +209,7 @@ export async function profSalvarAluno(eu, dados) {
       await col.doc(original).delete();
     }
   }
+  if (!original || original !== email) await recalcularResumosNiveis([email]);
   esquecerAlunos();
   esquecerTurmas();
   return profListarAlunos(eu);

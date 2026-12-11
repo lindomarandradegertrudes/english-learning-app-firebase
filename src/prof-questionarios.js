@@ -14,6 +14,7 @@ const p = ehTda ? 't-' : 'q-';
 const ACAO_LISTAR = ehTda ? 'profListarTdas' : 'profListarQuestionarios';
 let lista = [];
 let carregado = false;
+let carregando = false;
 let abrindo = '';
 
 const TIPO = { diagnostico: 'Diagnóstico', mensal: 'Mensal', tda: 'TDA' };
@@ -183,11 +184,14 @@ function montar(el) {
 }
 
 async function abrir() {
-  if (carregado) return;
+  if (carregado || carregando) return;
+  carregando = true;
   carregado = true;
   try { lista = await chamar(ACAO_LISTAR); desenhar(); } catch (e) {
     carregado = false;
     $(p + 'lista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
+  } finally {
+    carregando = false;
   }
 }
 

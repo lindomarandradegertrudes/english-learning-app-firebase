@@ -12,6 +12,8 @@ const CORES_NIVEL = { Iniciante: '#ff8787', Básico: '#ffd43b', Intermediário: 
 const VISTAS = [['turmas', 'Comparativo das turmas'], ['topicos', 'Tópicos com mais erros'], ['aluno', 'Evolução por aluno'], ['rec', '🔁 Recuperações']];
 const tituloVista = (v) => VISTAS.find((x) => x[0] === v)[1].replace(/^[^\p{L}]+\s/u, '');
 const rel = { dados: null, vista: 'turmas', rec: null };
+const evolucoesEmCache = new Map();
+let carregandoGeral = false;
 const num = (x) => String(x).replace('.', ',');
 const pctTxt = (x) => (x == null ? '—' : num(x) + '%');
 /** Critério de TDA: quantas avaliações; questão: acertos/respostas. */
@@ -138,9 +140,15 @@ async function carregarAluno(email) {
   rel.emailAluno = email;
   rel.aluno = null;
   if (!email) { $('rel-al-conteudo').innerHTML = ''; return; }
+  if (evolucoesEmCache.has(email)) {
+    rel.aluno = evolucoesEmCache.get(email);
+    $('rel-al-conteudo').innerHTML = alunoHtml(rel.aluno);
+    return;
+  }
   $('rel-al-conteudo').innerHTML = '<div class="carregando">Carregando…</div>';
   try {
     rel.aluno = await chamar('profEvolucaoAluno', email);
+    evolucoesEmCache.set(email, rel.aluno);
     if (rel.emailAluno === email) $('rel-al-conteudo').innerHTML = alunoHtml(rel.aluno);
   } catch (e) { $('rel-al-conteudo').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`; }
 }
@@ -180,6 +188,7 @@ function recuperacoes() {
 }
 
 async function carregarRec() {
+  if (rel.rec) { if (rel.vista === 'rec') desenhar(); return; }
   try { rel.rec = (await chamar('profRelatorioRecuperacoes')).linhas; } catch (e) { aviso(e.message, true); rel.rec = []; }
   if (rel.vista === 'rec') desenhar();
 }
@@ -252,12 +261,19 @@ export function montarRelatorios(el) {
   });
 }
 
-/** Ao abrir a aba: recarrega sempre (os números mudam com as correções). */
+/** Ao abrir a aba: reutiliza os dados da sessão; recarrega ao atualizar a página. */
 export async function abrirRelatorios() {
+  if (rel.dados) { desenhar(); return; }
+  if (carregandoGeral) return;
+  carregandoGeral = true;
   try {
     rel.dados = await chamar('profRelatorioGeral');
-    rel.rec = null;
     if (rel.vista === 'rec') carregarRec();
     desenhar();
-  } catch (e) { $('rel-vista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`; }
+  } catch (e) {
+    rel.dados = null;
+    $('rel-vista').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
+  } finally {
+    carregandoGeral = false;
+  }
 }
