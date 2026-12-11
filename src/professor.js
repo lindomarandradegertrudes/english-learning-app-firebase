@@ -9,14 +9,10 @@ import { montarDiarias, abrirDiarias } from './prof-diarias.js';
 import { montarGrupos, abrirGrupos } from './prof-grupos.js';
 import { montarHabilidades, abrirHabilidades } from './prof-habilidades.js';
 import { montarRelatorios, abrirRelatorios } from './prof-relatorios.js';
-import { montarRelJogos, abrirRelJogos } from './prof-rel-jogos.js';
 import { montarCiclos } from './prof-ciclos.js';
-import { montarVirada, abrirVirada } from './prof-virada.js';
-import { montarMigracao, abrirMigracao } from './prof-migracao.js';
 import { montarTurmas, abrirTurmas } from './prof-turmas.js';
 import { montarConfig, abrirConfig } from './prof-config.js';
 import { montarAlunoTeste, abrirAlunoTeste } from './prof-aluno-teste.js';
-import { montarGerador } from './prof-gerador.js';
 
 let casos = [];
 let alunos = [];
@@ -152,7 +148,6 @@ async function abrirAlunos() {
     return;
   }
   abrirAlunos.carregando = true;
-  if (!equipe) { abrirVirada(); abrirMigracao(); }
   try { receberAlunos(await chamar('profListarAlunos')); } catch (e) {
     $('lista-alunos').innerHTML = `<p class="aviso-pagina erro">${esc(e.message)}</p>`;
   } finally {
@@ -161,7 +156,7 @@ async function abrirAlunos() {
 }
 
 const ABAS = [['turmas', 'Turmas'], ['alunos', 'Alunos'], ['questionarios', 'Questionários'], ['grupos', 'Grupos'], ['diarias', 'Entregas diárias'],
-  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['reljogos', 'Relatórios de jogos'], ['alunoteste', 'Aluno teste'], ['config', 'Configurações']];
+  ['jogos', 'Jogos'], ['habilidades', 'Habilidades'], ['relatorios', 'Relatórios'], ['alunoteste', 'Aluno teste'], ['config', 'Configurações']];
 /** Abas que a equipe diretiva vê (igual ao app antigo). */
 const ABAS_EQUIPE = ['turmas', 'alunos', 'questionarios', 'diarias', 'relatorios'];
 let equipe = false;
@@ -180,7 +175,6 @@ function mostrarAba(qual, so) {
   if (qual === 'jogos') abrirJogos();
   if (qual === 'habilidades') abrirHabilidades();
   if (qual === 'relatorios') abrirRelatorios();
-  if (qual === 'reljogos') abrirRelJogos();
   if (qual === 'config') abrirConfig();
   if (qual === 'alunoteste') abrirAlunoTeste();
 }
@@ -193,7 +187,6 @@ async function abrirJogos() {
     desenharLista();
     desenharTrilha();
     montarCiclos($('ciclos-area'), () => casos);
-    if (!equipe) montarGerador($('gerador-area'), (lista) => { casos = lista; desenharLista(); desenharTrilha(); });
 
     $('importar').onclick = () => acao($('importar'), async () => {
       const texto = $('json').value.trim();
@@ -270,7 +263,6 @@ async function abrirJogos() {
     <div id="aba-grupos" hidden></div>
     <div id="aba-habilidades" hidden></div>
     <div id="aba-relatorios" hidden></div>
-    <div id="aba-reljogos" hidden></div>
     <div id="aba-alunoteste" hidden></div>
     <div id="aba-config" hidden></div>
     <div id="aba-alunos" hidden>
@@ -294,8 +286,6 @@ async function abrirJogos() {
         <label>Avançado <input class="filtro num" type="number" id="faixa-a" min="1" max="100"></label>
         <button class="btn alt" type="button" id="salvar-faixas">Salvar faixas</button></p>
       <div class="aviso-pagina" id="aviso-faixas" aria-live="polite"></div></div>
-    <div id="migracao-area"></div>
-    <div id="virada-area"></div>
     </div>
     <div id="aba-jogos" hidden>
     <div class="panel caixa so-prof"><h2>📦 Casos prontos do ano</h2>
@@ -303,7 +293,6 @@ async function abrirJogos() {
         <span class="pt" style="flex:1;min-width:240px">Os casos prontos do app antigo (6º ao 9º, março a novembro, ★/★★/★★★) e os exercícios curtos do Meu reforço. Os novos entram em Rascunho; os que já existem mantêm a situação. A lista fica no quadro "Jogos (casos)", mais abaixo.</span></p>
       <p class="aviso-pagina" id="aviso-ano" aria-live="polite"></p></div>
     <div id="ciclos-area"></div>
-    <div id="gerador-area"></div>
     <div class="panel caixa">
       <h2>Importar jogos (casos)</h2>
       <p>Cole o JSON de um ou mais casos (o mesmo formato do app atual). Caso com o mesmo <b>id</b> é substituído e mantém a situação.</p>
@@ -328,11 +317,8 @@ async function abrirJogos() {
   montarGrupos($('aba-grupos'));
   montarHabilidades($('aba-habilidades'));
   montarRelatorios($('aba-relatorios'));
-  montarRelJogos($('aba-reljogos'));
   montarConfig($('aba-config'));
   montarAlunoTeste($('aba-alunoteste'));
-  montarVirada($('virada-area'), () => { alunosEmCache = false; abrirAlunos(); });
-  montarMigracao($('migracao-area'), () => { alunosEmCache = false; abrirAlunos(); });
   document.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => mostrarAba(b.dataset.aba); });
   const h = location.hash.slice(1);
   if (h === 'tdas') mostrarAba('questionarios', 'tdas');

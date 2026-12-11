@@ -48,6 +48,16 @@ const DEMO_ACOES = new Set(['demoEstado', 'demoNovoReforco', 'demoRecomecar', 'a
   'alunoNovaJogada', 'alunoMarcarFichasLidas', 'alunoFichaHabilidade', 'alunoAbrirQuestionario', 'alunoResponder', 'alunoAbrirTda', 'alunoSalvarRascunhoTda', 'alunoEnviarTda', 'alunoAnexoTda',
   'alunoNovoReforco', 'alunoListarCasos']);
 
+// Funções administrativas desativadas. Remova uma ação deste conjunto para reativá-la
+// na API; a interface já não oferece atalhos para elas.
+const FUNCOES_DESATIVADAS = new Set([
+  'profInfoVirada', 'profArquivoParte', 'profArquivoFeito', 'profPlanoVirada', 'profSalvarPlanoVirada', 'profVirarAno',
+  'profMigracaoInfo', 'profMigracaoLimpar', 'profMigrarParte', 'profMigracaoFim',
+  'profGeradorOpcoes', 'profMontarPedido', 'profImportarGerado', 'profListarPacotes', 'profLiberarPacote', 'profExcluirPacote',
+  'profRelJogosOpcoes', 'profRelJogosMissoes', 'profRelTurmaCaso', 'profRelEvolucaoJogos',
+  'profRelCoordenacao', 'profSalvarTrimestres', 'profDadosJogos',
+]);
+
 /**
  * Quem pode chamar o quê: no modo de demonstração, só DEMO_ACOES; visitante (e-mail só do link de demonstração), nada fora dele;
  * equipe diretiva, só leitura; professor e aluno seguem as regras de cada ação.
@@ -244,6 +254,7 @@ export default async function handler(req, res) {
     const corpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const fn = Object.prototype.hasOwnProperty.call(ACOES, corpo.acao) ? ACOES[corpo.acao] : null;
     if (!fn) return res.status(400).json({ ok: false, erro: 'Ação desconhecida.' });
+    if (FUNCOES_DESATIVADAS.has(corpo.acao)) return res.status(403).json({ ok: false, erro: 'Esta função está desativada no momento.' });
     let [eu] = await Promise.all([quem(req, SEM_CADASTRO.has(corpo.acao)), carregarExtras()]); // habilidades novas no catálogo (relidas a cada 60 s)
     const doAluno = /^aluno[A-Z]/.test(corpo.acao);
     if (corpo.como && doAluno) eu = comoAlunoTeste(eu, String(corpo.como), corpo.acao);
