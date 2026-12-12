@@ -8,7 +8,7 @@
  *   turmas/{turma}  { turma, serie, criadaEm }
  */
 import { db, erro, esquecerAlunos, dominiosAlunos, alunoTeste, EMAILS_TESTE } from './base.js';
-import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas } from './alunos.js';
+import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas, esquecerCacheAlunosPainel } from './alunos.js';
 import { calcularNiveis, NIVEIS, recalcularResumosNiveis } from './questionarios.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
@@ -18,7 +18,7 @@ const COM_TURMA = ['alunos', 'respostas', 'entregas', 'reescritas', 'recuperacoe
 /** Coleções com o campo "email" do aluno (o histórico acompanha quando o e-mail muda). */
 export const COM_EMAIL = ['respostas', 'jogadas', 'entregas', 'rascunhos', 'rascunhosIa', 'reescritas', 'recuperacoes', 'marcacoes', 'historicoTda', 'anexos'];
 
-const RESUMO_TURMAS_MS = 30000;
+const RESUMO_TURMAS_MS = 300000;
 let resumoTurmasCache = null;
 export const esquecerResumoTurmas = () => { resumoTurmasCache = null; };
 
@@ -270,6 +270,7 @@ export async function profSalvarAluno(eu, dados) {
   if (!original || original !== email) await recalcularResumosNiveis([email]);
   esquecerAlunos();
   esquecerTurmas();
+  esquecerCacheAlunosPainel();
   esquecerResumoTurmas();
   return profListarAlunos(eu);
 }

@@ -12,7 +12,7 @@ import { ciclosComoAvaliacoes } from './ciclos.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const ehTeste = (a) => /teste/i.test((a && a.nome) || '');
-const CACHE_MS = 60000;
+const CACHE_MS = 300000;
 const cacheAtivo = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
 const cacheGeral = new Map();
 const cacheAluno = new Map();

@@ -26,6 +26,15 @@ export const CORES = ['azul', 'verde', 'amarelo', 'laranja', 'rosa', 'lilas', 'c
 export const corValida = (c) => (CORES.includes(String(c || '')) ? String(c) : '');
 const FAIXAS_PADRAO = { faixaBasico: 40, faixaIntermediario: 60, faixaAvancado: 80 };
 
+const CACHE_MS = 300000;
+const cacheAtivo = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+let listaQuestionariosCache = null;
+const cacheResultadosQuestionario = new Map();
+export const esquecerCacheQuestionarios = () => {
+  listaQuestionariosCache = null;
+  cacheResultadosQuestionario.clear();
+};
+
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 export const idResposta = (qid, email) => qid + '~' + email;
 export const pct = (p, t) => (t ? Math.round((p / t) * 1000) / 10 : 0);
@@ -208,6 +217,7 @@ export async function profSalvarFaixas(eu, f) {
   const b = Number(f && f.faixaBasico), i = Number(f && f.faixaIntermediario), a = Number(f && f.faixaAvancado);
   if (!(b > 0 && b < i && i < a && a <= 100)) throw erro('As faixas devem ser crescentes: Básico < Intermediário < Avançado ≤ 100.');
   await db().collection('config').doc('geral').set({ faixaBasico: b, faixaIntermediario: i, faixaAvancado: a }, { merge: true });
+  esquecerCacheQuestionarios();
   return { faixaBasico: b, faixaIntermediario: i, faixaAvancado: a };
 }
 
@@ -282,6 +292,7 @@ export async function alunoResponder(eu, id, marcadas, saidas, automatico) {
     throw e;
   }
   await recalcularResumosNiveis([eu.email]);
+  esquecerCacheQuestionarios();
   return { ok: true };
 }
 
@@ -300,6 +311,7 @@ export async function turmasPorSerie() {
 
 export async function profListarQuestionarios(eu) {
   exigirProfessor(eu);
+  if (cacheAtivo() && listaQuestionariosCache && listaQuestionariosCache.ate > Date.now()) return listaQuestionariosCache.v;
   const [qs, respostas, turmas, alunos] = await Promise.all([
     db().collection('questionarios').get(),
     db().collection('respostas').select('questionarioId', 'email').get(),
@@ -309,7 +321,7 @@ export async function profListarQuestionarios(eu) {
   const serieDe = {};
   alunos.docs.forEach((d) => { serieDe[d.id] = d.data().serie; });
   const agora = Date.now();
-  return qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda').map((q) => ({
+  const v = qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda').map((q) => ({
     id: q.id, tipo: q.tipo, serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status, monitorar: q.monitorar, tempo: q.tempo, cor: q.cor,
     total: q.questoes.length,
     // Só alunos da lista hoje e da série do questionário.
@@ -320,6 +332,8 @@ export async function profListarQuestionarios(eu) {
       return { turma: t, aberta, ate: aberta && q.tempo ? horaMin(ate) : '' };
     }),
   })).sort((a, b) => b.mes.localeCompare(a.mes) || a.serie.localeCompare(b.serie) || a.titulo.localeCompare(b.titulo));
+  if (cacheAtivo()) listaQuestionariosCache = { v, ate: Date.now() + CACHE_MS };
+  return v;
 }
 
 /**
@@ -382,6 +396,7 @@ export async function profImportarQuestionarios(eu, texto) {
       ...(atual.exists ? { atualizadoEm: agora } : { status: 'rascunho', aberturas: {}, criadoEm: agora, atualizadoEm: agora }),
     }, { merge: true });
   }
+  esquecerCacheQuestionarios();
   const { profListarTdas } = await import('./tdas.js');
   const [questionarios, listaTdas] = await Promise.all([profListarQuestionarios(eu), profListarTdas(eu)]);
   return { importados: validos.length, tdas: tdasImportadas, avisos, questionarios, listaTdas };
@@ -400,6 +415,7 @@ export async function profStatusQuestionario(eu, id, status) {
   if (!STATUS_Q.includes(status)) throw erro('Situação inválida.');
   const { ref, q } = await lerQuestionario(id);
   await ref.update(status === 'aberto' ? { status } : { status, aberturas: {} });
+  esquecerCacheQuestionarios();
   return listaDe(eu, q);
 }
 
@@ -410,6 +426,7 @@ export async function profAbrirQuestionarioTurmas(eu, id, turmas, minutos) {
   const tempo = tempoValido(minutos, q.tempo || TEMPO_PADRAO_MIN);
   if (!tempo) {
     await ref.update({ status: 'aberto', tempo: 0, aberturas: {} });
+    esquecerCacheQuestionarios();
     return listaDe(eu, q);
   }
   const validas = (await turmasPorSerie())[q.serie] || [];
@@ -419,6 +436,7 @@ export async function profAbrirQuestionarioTurmas(eu, id, turmas, minutos) {
   const aberturas = { ...q.aberturas };
   alvo.forEach((t) => { aberturas[t] = ate; });
   await ref.update({ status: 'aberto', tempo, aberturas });
+  esquecerCacheQuestionarios();
   return listaDe(eu, q);
 }
 
@@ -429,6 +447,7 @@ export async function profEncerrarQuestionarioTurmas(eu, id, turmas) {
   const aberturas = { ...q.aberturas };
   (Array.isArray(turmas) ? turmas : []).map(String).forEach((t) => { aberturas[t] = Date.now(); });
   await ref.update({ aberturas });
+  esquecerCacheQuestionarios();
   return listaDe(eu, q);
 }
 
@@ -452,6 +471,7 @@ export async function profExcluirQuestionario(eu, id) {
   await apagarTreinos(ref.id); // casos de treino da recuperação (e as jogadas)
   await apagarAnexosDaTda(ref.id); // anexos das entregas (listas e arquivos do Storage)
   await ref.delete();
+  esquecerCacheQuestionarios();
   return listaDe(eu, q);
 }
 
@@ -460,6 +480,11 @@ export async function profResultadosQuestionario(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerQuestionario(id);
   if (q.tipo === 'tda') throw erro('TDAs são corrigidas pela rubrica, na tela da TDA.');
+  const chaveCache = eu.email + '|' + id;
+  if (cacheAtivo()) {
+    const atual = cacheResultadosQuestionario.get(chaveCache);
+    if (atual && atual.ate > Date.now()) return atual.v;
+  }
   const [alunosSnap, rs] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
@@ -485,11 +510,13 @@ export async function profResultadosQuestionario(eu, id) {
     };
   });
   const turmas = [...new Set(alunos.map((a) => a.turma))].sort();
-  return {
+  const v = {
     questionario: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, tipo: q.tipo, status: q.status, total: q.questoes.length,
       questoes: q.questoes.map((x) => ({ enunciado: x.enunciado, alternativas: x.alternativas, correta: x.correta, topico: x.topico, dificuldade: x.dificuldade, texto_apoio: x.texto_apoio })) },
     turmas, alunos,
   };
+  if (cacheAtivo()) cacheResultadosQuestionario.set(chaveCache, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 /**
@@ -535,6 +562,7 @@ export async function profLancarRespostas(eu, id, lancamentos) {
   }));
   await lote.commit();
   await recalcularResumosNiveis(itens.map(({ a }) => a.email));
+  esquecerCacheQuestionarios();
   return profResultadosQuestionario(eu, id);
 }
 
@@ -545,5 +573,6 @@ export async function profExcluirResposta(eu, id, email) {
   const emailAluno = String(email || '').toLowerCase();
   await db().collection('respostas').doc(idResposta(q.id, emailAluno)).delete();
   await recalcularResumosNiveis([emailAluno]);
+  esquecerCacheQuestionarios();
   return profResultadosQuestionario(eu, id);
 }

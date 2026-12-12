@@ -35,6 +35,12 @@ import { listaAnexos, anexosDaEntrega, contarAnexos, adicionarAnexo, removerAnex
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
 const quando = (t) => (t && t.toDate ? t.toDate().toISOString() : '');
 
+const CACHE_MS = 300000;
+const cacheAtivo = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+let listaTdasCache = null;
+const cacheResultadosTda = new Map();
+export const esquecerCacheTdas = () => { listaTdasCache = null; cacheResultadosTda.clear(); };
+
 // ---------- Validação e importação ----------
 
 /** serie (opcional): para conferir as habilidades da TDA (ids do catálogo da série). */
@@ -266,6 +272,7 @@ export async function alunoEnviarTda(eu, id, dados) {
         enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
       });
     }));
+    esquecerCacheTdas();
     return alunoAbrirTda(eu, id);
   }
   const chave = idResposta(q.id, eu.email);
@@ -281,6 +288,7 @@ export async function alunoEnviarTda(eu, id, dados) {
     enviadoEm: atual.exists ? atual.data().enviadoEm : agora, atualizadoEm: agora,
   });
   await db().collection('rascunhos').doc(chave).delete();
+  esquecerCacheTdas();
   return alunoAbrirTda(eu, id);
 }
 
@@ -324,6 +332,7 @@ export async function profModoTda(eu, id, modo) {
     if (await jaComecou(q.id)) throw erro('Alunos já começaram esta TDA: não dá mais para mudar entre individual e em grupo.');
     await ref.update({ tdaJson: JSON.stringify({ ...q.tda, modo }), atualizadoEm: new Date() });
   }
+  esquecerCacheTdas();
   return profListarTdas(eu);
 }
 
@@ -331,6 +340,7 @@ export async function profModoTda(eu, id, modo) {
 
 export async function profListarTdas(eu) {
   exigirProfessor(eu);
+  if (cacheAtivo() && listaTdasCache && listaTdasCache.ate > Date.now()) return listaTdasCache.v;
   const [qs, entregas, notas, turmas, rascs, eqs] = await Promise.all([
     db().collection('questionarios').where('tipo', '==', 'tda').get(),
     db().collection('entregas').select('tdaId').get(),
@@ -348,7 +358,7 @@ export async function profListarTdas(eu) {
   const nEnt = conta(entregas, 'tdaId');
   const nCor = conta(notas, 'questionarioId');
   const agora = Date.now();
-  return qs.docs.map((d) => d.data()).map((q) => {
+  const v = qs.docs.map((d) => d.data()).map((q) => {
     const tempo = Number(q.tempo) || 0;
     const aberturas = q.aberturas || {};
     let modo = 'individual';
@@ -364,12 +374,19 @@ export async function profListarTdas(eu) {
       }),
     };
   }).sort((a, b) => b.mes.localeCompare(a.mes) || a.serie.localeCompare(b.serie) || a.titulo.localeCompare(b.titulo));
+  if (cacheAtivo()) listaTdasCache = { v, ate: Date.now() + CACHE_MS };
+  return v;
 }
 
 /** Alunos da série com a entrega (só um trecho; o texto inteiro vem em profEntregaTda) e a correção de cada um. */
 export async function profResultadosTda(eu, id) {
   exigirProfessor(eu);
   const { q } = await lerTda(id);
+  const chaveCache = eu.email + '|' + id;
+  if (cacheAtivo()) {
+    const atual = cacheResultadosTda.get(chaveCache);
+    if (atual && atual.ate > Date.now()) return atual.v;
+  }
   const [alunosSnap, ents, notas, rascIa, rwSnap, equipes, contrib] = await Promise.all([
     db().collection('alunos').where('serie', '==', q.serie).get(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
@@ -414,7 +431,7 @@ export async function profResultadosTda(eu, id) {
       ia: { podePedir: !!e && !correcao && textoDaEntrega(e).palavras >= MIN_PALAVRAS_IA, rascunho: !correcao ? rascunhos[a.email] || null : null },
     };
   });
-  return {
+  const v = {
     tda: { id: q.id, titulo: q.titulo, serie: q.serie, mes: q.mes, status: q.status, tempo: q.tempo, ...q.tda },
     turmas: [...new Set(alunos.map((a) => a.turma))].sort(), alunos,
     reescritaTurmas: [...new Set(alunos.map((a) => a.turma))].filter((t) => !ehTurmaTeste(t)).sort().map((t) => {
@@ -427,6 +444,8 @@ export async function profResultadosTda(eu, id) {
       habilidades: catalogoDaSerie(q.serie).map((h) => ({ id: h.id, nome: h.nome.replace(/^Base: /, ''), daTda: (q.tda.habilidades || []).includes(h.id) })),
     },
   };
+  if (cacheAtivo()) cacheResultadosTda.set(chaveCache, { v, ate: Date.now() + CACHE_MS });
+  return v;
 }
 
 /** Texto completo de uma entrega (ao abrir a correção). */
@@ -509,6 +528,7 @@ export async function profCorrigirTda(eu, id, email, niveis, comentario, feedbac
     // Vale a maior nota entre a TDA, a reescrita e a recuperação.
     await atualizarNotaQueVale(q, a.email);
   }));
+  esquecerCacheTdas();
   return profResultadosTda(eu, id);
 }
 
@@ -520,6 +540,7 @@ export async function profApagarCorrecaoTda(eu, id, email, soEste) {
   await Promise.all(alvos.map((a) => db().collection('respostas').doc(idResposta(q.id, a.email)).delete()));
   await recalcularResumosNiveis(alvos.map((a) => a.email));
   await removerRecuperacoesNaoIniciadas(q.id, alvos.map((a) => a.email));
+  esquecerCacheTdas();
   return profResultadosTda(eu, id);
 }
 

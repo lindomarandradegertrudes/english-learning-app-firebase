@@ -47,6 +47,7 @@ export async function alunoApagarTdaTeste(eu, id) {
     ...['rascunhos', 'rascunhosIa'].map((c) => (l) => l.delete(db().collection(c).doc(kr))),
   ]);
   await quest.recalcularResumosNiveis([eu.email]);
+  tdas.esquecerCacheTdas();
   const { esquecerResumoTurmas } = await import('./turmas.js');
   esquecerResumoTurmas();
   return tdas.alunoAbrirTda(eu, id);

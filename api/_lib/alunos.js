@@ -84,6 +84,9 @@ async function lista() {
 }
 
 let cadastroCache = null;
+const CACHE_LISTA_MS = 300000;
+let listaAlunosCache = null;
+export const esquecerCacheAlunosPainel = () => { listaAlunosCache = null; };
 export async function cadastroAberto() {
   if (cadastroCache && cadastroCache.ate > Date.now()) return cadastroCache.v;
   const s = await db().collection('config').doc('geral').get();
@@ -94,11 +97,12 @@ export async function cadastroAberto() {
 /** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app' && listaAlunosCache && listaAlunosCache.ate > Date.now()) return listaAlunosCache.v;
   const [alunos, aberto, docsTurmas] = await Promise.all([lista(), cadastroAberto(), db().collection('turmas').select().get()]);
   const n = await calcularNiveis(alunos);
   const turmas = combinarTurmas(alunos.map((a) => a.turma), docsTurmas.docs.map((d) => d.id));
   cachearTurmas(turmas);
-  return {
+  const v = {
     faixas: n.faixas,
     cadastroAberto: aberto,
     turmas,
@@ -107,6 +111,8 @@ export async function profListarAlunos(eu) {
       return { ...publico, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) };
     }),
   };
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app') listaAlunosCache = { v, ate: Date.now() + CACHE_LISTA_MS };
+  return v;
 }
 
 /** Acrescenta os novos e atualiza nome/turma de quem já estava (o e-mail é a chave). Ninguém é apagado. */
@@ -130,6 +136,7 @@ export async function profImportarAlunos(eu, texto) {
   await garantirTurmas(alunos.map((a) => a.turma));
   esquecerAlunos();
   esquecerTurmas();
+  esquecerCacheAlunosPainel();
   const { esquecerResumoTurmas } = await import('./turmas.js');
   esquecerResumoTurmas();
   const novos = alunos.filter((a) => !existentes.has(a.email)).length;
@@ -142,6 +149,7 @@ export async function profExcluirAluno(eu, email) {
   if (!email.includes('@') || email.includes('/')) throw erro('Aluno não encontrado.');
   await db().collection('alunos').doc(email).delete();
   esquecerAlunos();
+  esquecerCacheAlunosPainel();
   const { esquecerResumoTurmas } = await import('./turmas.js');
   esquecerResumoTurmas();
   return profListarAlunos(eu);
@@ -209,5 +217,8 @@ export async function alunoCadastrar(eu, nome, turma) {
     throw e;
   }
   await recalcularResumosNiveis([eu.email]);
+  esquecerCacheAlunosPainel();
+  const { esquecerResumoTurmas } = await import('./turmas.js');
+  esquecerResumoTurmas();
   return { nome, turma };
 }

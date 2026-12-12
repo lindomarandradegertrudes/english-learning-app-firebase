@@ -31,6 +31,9 @@ const MEMORIA_MS = 20000;
 let LISTA_CASOS = null;
 const LISTA_CASOS_POR_SERIE = new Map();
 const LISTA_CASOS_MS = 60000;
+let listaProfCasosCache = null;
+const CACHE_PROF_MS = 300000;
+export const esquecerCacheProfCasos = () => { listaProfCasosCache = null; };
 
 function casoDoDoc(d) {
   let dados = {};
@@ -326,6 +329,7 @@ export async function alunoVerificar(eu, jogadaId, indice, respostas, pedido) {
   });
   // 1ª jogada concluída: atualiza a nota dos ciclos abertos da turma (se falhar, é refeita no fechamento do ciclo).
   if (concluiu && !eu.professor) {
+    esquecerCacheProfCasos();
     try { await atualizarNotasDoAluno(eu, concluiu.dados.missao || concluiu.id); } catch (e) { console.error('nota do ciclo', e); }
   }
   return res;
@@ -379,17 +383,20 @@ function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor po
 
 export async function profListarCasos(eu) {
   exigirProfessor(eu);
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app' && listaProfCasosCache && listaProfCasosCache.ate > Date.now()) return listaProfCasosCache.v;
   const [casos, jogadas] = await Promise.all([
     casosDaLista(),
     db().collection('jogadas').where('numero', '==', 1).select('casoId', 'status', 'professor').get(),
   ]);
   const js = jogadas.docs.map((d) => d.data()).filter((j) => !j.professor);
-  return casos.map((c) => ({
+  const v = casos.map((c) => ({
     id: c.id, serie: c.serie, mes: c.mes, titulo: c.titulo, status: c.status, numero: c.numero || '', travas: c.travas || 0,
     missao: c.missao || c.id, degrau: Number(c.degrau) || 0, ordem: Number(c.ordem) || 0, tema: c.tema || '',
     jogaram: js.filter((j) => j.casoId === c.id).length,
     concluiram: js.filter((j) => j.casoId === c.id && j.status === 'concluido').length,
   })).sort((a, b) => a.serie.localeCompare(b.serie) || b.mes.localeCompare(a.mes) || a.titulo.localeCompare(b.titulo) || a.degrau - b.degrau);
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app') listaProfCasosCache = { v, ate: Date.now() + CACHE_PROF_MS };
+  return v;
 }
 
 /** Importa um ou mais casos (JSON, mesmo formato do app atual). Caso com o mesmo id é substituído, mantendo a situação. */
@@ -416,6 +423,7 @@ export async function profImportarCasos(eu, texto) {
   });
   await lote.commit();
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return { importados: validos.length, casos: await profListarCasos(eu) };
 }
 
@@ -427,6 +435,7 @@ export async function profStatusCaso(eu, id, status) {
   await ref.update({ status, atualizadoEm: new Date() });
   MEMORIA.delete(String(id));
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return profListarCasos(eu);
 }
 
@@ -435,6 +444,7 @@ export async function profExcluirCaso(eu, id) {
   await db().collection('casos').doc(String(id)).delete();
   MEMORIA.delete(String(id));
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return profListarCasos(eu);
 }
 
@@ -453,6 +463,7 @@ export async function profStatusTrilha(eu, status) {
   base.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
   await lote.commit();
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return profListarCasos(eu);
 }
 
@@ -466,6 +477,7 @@ export async function profStatusMissao(eu, missao, status) {
   versoes.forEach((c) => { lote.update(db().collection('casos').doc(c.id), { status, atualizadoEm: new Date() }); MEMORIA.delete(c.id); });
   await lote.commit();
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return profListarCasos(eu);
 }
 
@@ -477,6 +489,7 @@ export async function profExcluirMissao(eu, missao) {
   versoes.forEach((c) => { lote.delete(db().collection('casos').doc(c.id)); MEMORIA.delete(c.id); });
   await lote.commit();
   invalidarListaCasos();
+  esquecerCacheProfCasos();
   return profListarCasos(eu);
 }
 
