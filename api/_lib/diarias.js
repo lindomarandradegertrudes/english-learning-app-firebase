@@ -11,7 +11,7 @@
  *   config/geral          { diariaVerde, diariaAmarelo, diariaLaranja } (percentual mínimo de cada faixa)
  */
 import { randomUUID } from 'node:crypto';
-import { db, erro, alunosCompactos } from './base.js';
+import { db, erro, alunosCompactos, alunosDaTurmaCompactos } from './base.js';
 import { turmasPorSerie } from './questionarios.js';
 
 export const STATUS_DIARIA = ['E', 'N', 'D', ''];
@@ -136,7 +136,7 @@ export async function profDiariasDados(eu, turma, periodoId) {
   turma = turmas.includes(turma) ? turma : turmas[0] || '';
   const periodo = periodos.find((p) => p.id === periodoId) || periodoAtual(periodos) || periodos[0] || null;
   const [todosAlunos, aulas, marcSnap] = await Promise.all([
-    turma ? alunosCompactos() : null,
+    turma ? alunosDaTurmaCompactos(turma) : null,
     turma ? aulasDaTurma(turma, periodo) : [],
     turma ? db().collection('marcacoes').where('turma', '==', turma).get() : null,
   ]);
@@ -145,7 +145,7 @@ export async function profDiariasDados(eu, turma, periodoId) {
   if (marcSnap) marcSnap.docs.forEach((d) => { const m = d.data(); if (ids.has(m.aulaId) && m.status) marcacoes[m.aulaId + '|' + m.email] = m.status; });
   return {
     turma, turmas, periodos, periodo, hoje: hoje(), faixas, aulas, marcacoes,
-    alunos: todosAlunos ? todosAlunos.filter((a) => a.turma === turma).map((a) => ({ email: a.email, nome: a.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) : [],
+    alunos: todosAlunos ? todosAlunos.map((a) => ({ email: a.email, nome: a.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) : [],
   };
 }
 

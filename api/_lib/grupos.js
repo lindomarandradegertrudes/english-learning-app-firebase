@@ -5,7 +5,7 @@
  *
  *   grupos/{turma~mes}  { turma, mes ('aaaa-mm'), tamanho, grupos: [{ numero, membros: [emails] }], aplicadoEm }
  */
-import { db, erro, alunosCompactos } from './base.js';
+import { db, erro, alunosCompactos, alunosDaTurmaCompactos } from './base.js';
 import { turmasPorSerie, calcularNiveis } from './questionarios.js';
 
 export const TAMANHO_PADRAO = 5;
@@ -28,7 +28,7 @@ async function docsDaTurma(turma) {
 }
 
 async function alunosDaTurma(turma) {
-  return (await alunosCompactos()).filter((a) => a.turma === turma).map((a) => ({ email: a.email, nome: a.nome, resumoNivel: a.resumoNivel }));
+  return (await alunosDaTurmaCompactos(turma)).map((a) => ({ email: a.email, nome: a.nome, resumoNivel: a.resumoNivel }));
 }
 
 /** Grupos mais recentes da turma (só com quem ainda está na turma): { mes, grupos: [{ numero, membros }] } ou null. */

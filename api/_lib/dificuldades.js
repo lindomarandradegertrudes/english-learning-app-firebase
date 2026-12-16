@@ -5,7 +5,7 @@
  * Cada observação vale de 0 a 1 (questão certa/errada, nível da rubrica ÷ 4, pontos do cadeado ÷ valor) e pesa mais quando é recente:
  * peso = 1 / (1 + dias / 60). Dificuldade = acerto abaixo de 60% com pelo menos 3 itens.
  */
-import { db, erro, alunosCompactos } from './base.js';
+import { db, erro, alunosCompactos, alunosDaTurmaCompactos, umaVez } from './base.js';
 import { catalogoDaSerie, habilidadeDe } from './habilidades.js';
 
 export const LIMIAR_DIFICULDADE = 60;
@@ -101,10 +101,22 @@ function qDoDoc(d) {
   return { tipo: d.tipo, titulo: d.titulo, questoes: json(d.questoesJson, []), tda: d.tipo === 'tda' ? json(d.tdaJson, null) : null };
 }
 
+// Cada perfil de aluno relia todos os questionários; a cópia de 60 s serve as chamadas seguidas (e simultâneas).
+let QUESTIONARIOS_PERFIL = null;
+async function questionariosDoPerfil() {
+  const cache = String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+  if (cache && QUESTIONARIOS_PERFIL && QUESTIONARIOS_PERFIL.ate > Date.now()) return QUESTIONARIOS_PERFIL.v;
+  return umaVez('questionarios-perfil', async () => {
+    const v = new Map((await db().collection('questionarios').get()).docs.map((d) => [d.id, qDoDoc(d.data())]));
+    if (cache) QUESTIONARIOS_PERFIL = { v, ate: Date.now() + 60000 };
+    return v;
+  });
+}
+
 /** Lê o que o perfil de um ou mais alunos precisa (só as respostas e jogadas deles; só os casos jogados). */
 export async function contextoDificuldades(emails) {
   const respostas = [], jogadas = [];
-  const qsP = db().collection('questionarios').get();
+  const qsP = questionariosDoPerfil();
   for (let i = 0; i < emails.length; i += 30) {
     const parte = emails.slice(i, i + 30);
     const [rs, js] = await Promise.all([
@@ -121,7 +133,7 @@ export async function contextoDificuldades(emails) {
       if (s.exists) casos.set(s.id, { serie: s.get('serie'), titulo: s.get('titulo'), dados: json(s.get('dadosJson'), {}) });
     });
   }
-  const questionarios = new Map((await qsP).docs.map((d) => [d.id, qDoDoc(d.data())]));
+  const questionarios = await qsP;
   return { questionarios, respostas, jogadas, casos };
 }
 
@@ -146,7 +158,7 @@ export async function profTurmasMapa(eu) {
 /** Mapa da turma: aluno × habilidade, média de cada habilidade e grupos de reforço sugeridos. */
 export async function profMapaTurma(eu, turma) {
   ehProfessor(eu);
-  const alunos = (await alunosCompactos()).filter((a) => a.turma === String(turma || ''))
+  const alunos = (await alunosDaTurmaCompactos(String(turma || '')))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (!alunos.length) throw erro('Turma sem alunos.', 400);
   const serie = alunos[0].serie;
