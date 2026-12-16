@@ -5,7 +5,7 @@
  * Alunos com "Teste" no nome ficam de fora (como as turmas de teste no app atual).
  * A nota das TDAs é a que vale (maior entre TDA, reescrita e recuperação).
  */
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import { NIVEIS, calcularNiveis, nivelDe, lerFaixas } from './questionarios.js';
 import { jogadasDosTreinos, resumoTreinos, textoTreinos } from './treinos-rec.js';
 import { ciclosComoAvaliacoes } from './ciclos.js';
@@ -39,13 +39,13 @@ function rDoDoc(d) {
 async function contexto() {
   if (cacheAtivo() && contextoCache && contextoCache.ate > Date.now()) return contextoCache.v;
   const [al, qs, rs, ciclos] = await Promise.all([
-    db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'resumoNivel').get(),
+    alunosCompactos(),
     db().collection('questionarios').select('id', 'tipo', 'serie', 'mes', 'titulo', 'questoesJson', 'tdaJson').get(),
     db().collection('respostas').select('email', 'turma', 'questionarioId', 'percentual', 'percentualTda', 'percentualRec', 'pontuacao', 'total', 'origem', 'respondidoEm', 'detalheJson').get(),
     ciclosComoAvaliacoes(),
   ]);
-  const niv = await calcularNiveis(al.docs);
-  const alunos = al.docs.map((d) => d.data()).filter((a) => !ehTeste(a));
+  const niv = await calcularNiveis(al);
+  const alunos = al.filter((a) => !ehTeste(a));
   const reais = new Set(alunos.map((a) => a.email));
   const v = {
     alunos, niveis: niv.niveis, faixas: niv.faixas,

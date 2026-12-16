@@ -7,7 +7,7 @@
  *
  * Trimestres: config/geral.trimestresJogos = JSON [{ nome, inicio:'AAAA-MM-DD', fim }] × 3 (padrão: 01/02–15/05, 16/05–31/08, 01/09–20/12).
  */
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import { casosDaLista, profResultadosCaso, habilidadeDaTrava } from './casos.js';
 import { agruparMissoes, historicoDegrau } from './degraus.js';
 import { calcularNiveis, nivelDoAluno } from './questionarios.js';
@@ -92,7 +92,7 @@ export async function profSalvarTrimestres(eu, lista) {
 // ---------- Leitura comum ----------
 
 async function alunosReais() {
-  return (await db().collection('alunos').select('email', 'nome', 'turma', 'serie', 'resumoNivel').get()).docs.map((d) => d.data()).filter((a) => !ehTeste(a))
+  return (await alunosCompactos()).filter((a) => !ehTeste(a))
     .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 

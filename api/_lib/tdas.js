@@ -11,7 +11,7 @@
  *   rascunhosIa/{tda~email} rascunhos da correção com IA (ver correcao-ia.js); da reescrita: {tda#r~email}
  *   reescritas/{tda~email} a reescrita (ver reescritas.js). Na resposta, percentualTda = nota da 1ª entrega e percentual = a que vale.
  */
-import { db, erro, configPainel, comAlunoTeste, alunoTesteDoEmail, ehTurmaTeste } from './base.js';
+import { db, erro, configPainel, comAlunoTeste, alunoTesteDoEmail, ehTurmaTeste, alunosCompactos } from './base.js';
 import { SERIES } from './regras.js';
 import {
   lerQuestionario, idResposta, pct, horaMin, disponivel, normalizarSaidas, turmasPorSerie, tempoValido, corValida,
@@ -387,8 +387,8 @@ export async function profResultadosTda(eu, id) {
     const atual = cacheResultadosTda.get(chaveCache);
     if (atual && atual.ate > Date.now()) return atual.v;
   }
-  const [alunosSnap, ents, notas, rascIa, rwSnap, equipes, contrib] = await Promise.all([
-    db().collection('alunos').where('serie', '==', q.serie).get(),
+  const [todosAlunos, ents, notas, rascIa, rwSnap, equipes, contrib] = await Promise.all([
+    alunosCompactos(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
     db().collection('rascunhosIa').where('tdaId', '==', q.id).get(),
@@ -411,7 +411,7 @@ export async function profResultadosTda(eu, id) {
   ents.docs.forEach((d) => { ent[d.data().email] = d.data(); });
   const nota = {};
   notas.docs.forEach((d) => { nota[d.data().email] = d.data(); });
-  const comTeste = comAlunoTeste(alunosSnap.docs.map((d) => d.data()), q.serie, (e) => !!(ent[e] || nota[e] || rws[e] || rec.porAluno[e] || rascunhos[e]));
+  const comTeste = comAlunoTeste(todosAlunos.filter((a) => a.serie === q.serie), q.serie, (e) => !!(ent[e] || nota[e] || rws[e] || rec.porAluno[e] || rascunhos[e]));
   const alunos = comTeste.sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
     const e = ent[a.email];
     const puro = e ? (e.formato === 'html' ? textoPuro(e.texto) : String(e.texto || '')) : '';

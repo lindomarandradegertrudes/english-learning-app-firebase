@@ -5,7 +5,7 @@
  * Cada observação vale de 0 a 1 (questão certa/errada, nível da rubrica ÷ 4, pontos do cadeado ÷ valor) e pesa mais quando é recente:
  * peso = 1 / (1 + dias / 60). Dificuldade = acerto abaixo de 60% com pelo menos 3 itens.
  */
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import { catalogoDaSerie, habilidadeDe } from './habilidades.js';
 
 export const LIMIAR_DIFICULDADE = 60;
@@ -137,16 +137,16 @@ const ehProfessor = (eu) => { if (!eu.professor) throw erro('Só o professor pod
 /** Turmas com alunos (para o seletor do mapa). */
 export async function profTurmasMapa(eu) {
   ehProfessor(eu);
-  const s = await db().collection('alunos').select('turma', 'serie').get();
+  const s = await alunosCompactos();
   const m = new Map();
-  s.docs.forEach((d) => m.set(d.get('turma'), d.get('serie')));
+  s.forEach((a) => m.set(a.turma, a.serie));
   return [...m].map(([turma, serie]) => ({ turma, serie })).sort((a, b) => a.serie.localeCompare(b.serie) || a.turma.localeCompare(b.turma));
 }
 
 /** Mapa da turma: aluno × habilidade, média de cada habilidade e grupos de reforço sugeridos. */
 export async function profMapaTurma(eu, turma) {
   ehProfessor(eu);
-  const alunos = (await db().collection('alunos').where('turma', '==', String(turma || '')).get()).docs.map((d) => d.data())
+  const alunos = (await alunosCompactos()).filter((a) => a.turma === String(turma || ''))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (!alunos.length) throw erro('Turma sem alunos.', 400);
   const serie = alunos[0].serie;

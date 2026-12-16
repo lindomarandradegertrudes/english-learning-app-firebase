@@ -14,7 +14,7 @@ import { db, erro } from './base.js';
 import { HABILIDADES, carregarExtras, habilidadeDe, semAcento } from './habilidades.js';
 import { normalizar_, validarCaso_, SERIES } from './regras.js';
 import { extrairJson } from './correcao-ia.js';
-import { validarExercicio } from './fichas.js';
+import { validarExercicio, esquecerExerciciosLiberados } from './fichas.js';
 import { profImportarCasos } from './casos.js';
 
 const PERSONAGENS = {
@@ -746,6 +746,7 @@ export async function profLiberarPacote(eu, pacote, liberar) {
   const b = db().batch();
   docs.forEach((d) => b.update(d.ref, { liberado: liberar !== false }));
   await b.commit();
+  esquecerExerciciosLiberados();
   return listarPacotes();
 }
 
@@ -756,5 +757,6 @@ export async function profExcluirPacote(eu, pacote) {
   const b = db().batch();
   docs.forEach((d) => b.delete(d.ref));
   await b.commit();
+  esquecerExerciciosLiberados();
   return listarPacotes();
 }
