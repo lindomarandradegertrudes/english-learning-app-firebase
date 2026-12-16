@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 240">
+  <defs>
+    <pattern id="estrelas-eua" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M1 0l.24.65h.7l-.56.42.21.67L1 1.33l-.59.41.21-.67L.06.65h.7zM3 2l.24.65h.7l-.56.42.21.67L3 3.33l-.59.41.21-.67-.56-.42h.7z" fill="#fff"/>
+    </pattern>
+  </defs>
+  <g fill="none" stroke="#90cbd4" stroke-width="2" stroke-linecap="round">
+    <path d="M37 157c64-85 149-97 232-58M372 165c87 42 160 17 232-53" stroke-dasharray="5 8"/>
+    <path d="M78 77h24m-12-12v24M568 54h20m-10-10v20" opacity=".7"/>
+  </g>
+  <circle cx="326" cy="122" r="95" fill="#c6ecf5"/>
+  <circle cx="326" cy="122" r="86" fill="#78c6da"/>
+  <g fill="none" stroke="#a9e3ea" stroke-width="2" opacity=".8">
+    <ellipse cx="326" cy="122" rx="43" ry="85"/>
+    <path d="M244 98h164M244 146h164M259 65c43 19 91 19 134 0M259 179c43-19 91-19 134 0"/>
+  </g>
+  <g fill="#a5d6a5" stroke="#70b58e" stroke-width="2" stroke-linejoin="round">
+    <path d="M253 80l13-18 17-8 12 4 9-5 9 10-5 9-12 3-4 9-11 5-2 12 8 8-3 10-10-1-8-10-9-3-7-13z"/>
+    <path d="M291 117l14 3 12 11-2 12-7 11-3 17-8 15-6-9 1-13-7-13-4-15z"/>
+    <path d="M338 65l15-8 17 3 8 7 11 2 12 13-7 7-13-3-7 8-11-3-7 9-13-2-4-9-10-5 3-10z"/>
+    <path d="M339 103l15-2 14 9 6 13-6 15-8 8-4 20-10 4-6-14-8-10-3-18 5-12z"/>
+    <path d="M373 153l12-5 13 5 5 9-7 10-17 1-9-8z"/>
+  </g>
+  <g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M170 125c29-32 58-43 91-44" stroke-dasharray="4 7"/>
+    <path d="M397 145c29-5 54-3 77 9" stroke-dasharray="4 7"/>
+  </g>
+  <g transform="translate(113 28)">
+    <rect x="0" y="12" width="93" height="48" rx="20" fill="#fff" opacity=".96"/>
+    <path d="M62 58l12 12 1-15" fill="#fff"/>
+    <text x="46.5" y="44" text-anchor="middle" fill="#28627d" font-family="Arial, sans-serif" font-size="21" font-weight="700">Hello!</text>
+  </g>
+  <g transform="translate(448 47)">
+    <rect x="0" y="0" width="99" height="48" rx="20" fill="#fff" opacity=".96"/>
+    <path d="M20 45l-8 12 20-10" fill="#fff"/>
+    <text x="49.5" y="31" text-anchor="middle" fill="#28627d" font-family="Arial, sans-serif" font-size="18" font-weight="700">Let's go!</text>
+  </g>
+  <g transform="translate(75 152)">
+    <path d="M0 16l30-8 30 8v44l-30-8-30 8z" fill="#fff" stroke="#4b8aa1" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M30 8v44M8 22l14-3M8 31l14-3M38 19l14 3M38 28l14 3" fill="none" stroke="#8abcc6" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(491 144)">
+    <rect x="0" y="16" width="58" height="51" rx="8" fill="#f3c878" stroke="#be8c43" stroke-width="3"/>
+    <path d="M18 16v-6a11 11 0 0122 0v6M8 29h42M8 36h42" fill="none" stroke="#be8c43" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="29" cy="48" r="5" fill="#fff3d4"/>
+  </g>
+  <g transform="translate(157 160)">
+    <path d="M0 0v52" fill="none" stroke="#4b8aa1" stroke-width="3" stroke-linecap="round"/>
+    <path d="M1 0h48v26H1z" fill="#b22234"/>
+    <path d="M1 3h48M1 7h48M1 11h48M1 15h48M1 19h48M1 23h48" stroke="#fff" stroke-width="2"/>
+    <path d="M1 0h21v14H1z" fill="#3c3b6e"/>
+    <path d="M1 0h21v14H1z" fill="url(#estrelas-eua)"/>
+  </g>
+  <g transform="translate(441 160)">
+    <path d="M0 0v52" fill="none" stroke="#4b8aa1" stroke-width="3" stroke-linecap="round"/>
+    <path d="M1 0h42v28H1z" fill="#fff"/>
+    <path d="M22 0v28M1 14h42" stroke="#c8102e" stroke-width="5"/>
+  </g>
+  <g fill="#e89c78">
+    <circle cx="225" cy="49" r="4"/><circle cx="435" cy="188" r="5"/><circle cx="583" cy="125" r="4"/>
+  </g>
+  <g fill="#eabf6e">
+    <path d="M432 29l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
+    <path d="M149 107l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+  </g>
+</svg>
