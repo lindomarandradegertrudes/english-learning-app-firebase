@@ -146,7 +146,23 @@ export async function buscarAluno(email) {
   return aluno;
 }
 
+// Lista única de todos os alunos (campos leves). Painéis, relatórios, ciclos, grupos e questionários liam a coleção
+// inteira cada um com seus próprios campos (~1 leitura por aluno em cada consulta); agora dividem esta leitura.
+let COMPACTOS = null;
+const COMPACTOS_MS = 300000;
+export async function alunosCompactos(forcar) {
+  const cache = String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+  if (cache && !forcar && COMPACTOS && COMPACTOS.ate > Date.now()) return COMPACTOS.v.slice();
+  const s = await db().collection('alunos').select('nome', 'turma', 'serie', 'porLink', 'resumoNivel').get();
+  const v = s.docs.map((d) => ({
+    email: d.id, nome: d.get('nome'), turma: d.get('turma'), serie: d.get('serie'), porLink: d.get('porLink'), resumoNivel: d.get('resumoNivel'),
+  }));
+  if (cache) COMPACTOS = { v, ate: Date.now() + COMPACTOS_MS };
+  return v.slice();
+}
+export const esquecerAlunosCompactos = () => { COMPACTOS = null; };
+
 /** Depois de mudar a lista: esquece a cópia deste servidor (os outros esquecem em até 60 s). */
-export const esquecerAlunos = () => ALUNOS.clear();
+export const esquecerAlunos = () => { ALUNOS.clear(); COMPACTOS = null; };
 
 export const dominiosAlunos = () => lista(process.env.DOMINIOS_ALUNOS);

@@ -5,7 +5,7 @@
  *
  *   grupos/{turma~mes}  { turma, mes ('aaaa-mm'), tamanho, grupos: [{ numero, membros: [emails] }], aplicadoEm }
  */
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import { turmasPorSerie, calcularNiveis } from './questionarios.js';
 
 export const TAMANHO_PADRAO = 5;
@@ -28,8 +28,7 @@ async function docsDaTurma(turma) {
 }
 
 async function alunosDaTurma(turma) {
-  const s = await db().collection('alunos').where('turma', '==', turma).get();
-  return s.docs.map((d) => ({ email: d.data().email, nome: d.data().nome, resumoNivel: d.data().resumoNivel }));
+  return (await alunosCompactos()).filter((a) => a.turma === turma).map((a) => ({ email: a.email, nome: a.nome, resumoNivel: a.resumoNivel }));
 }
 
 /** Grupos mais recentes da turma (só com quem ainda está na turma): { mes, grupos: [{ numero, membros }] } ou null. */
@@ -69,13 +68,12 @@ export async function alunoMeuGrupo(eu) {
 export async function profGruposResumo(eu, mes) {
   exigirProfessor(eu);
   mes = validarMes(mes);
-  const [porSerie, alunosSnap, gruposSnap] = await Promise.all([
+  const [porSerie, alunos, gruposSnap] = await Promise.all([
     turmasPorSerie(),
-    db().collection('alunos').select('turma', 'email', 'resumoNivel').get(),
+    alunosCompactos(),
     db().collection('grupos').select('turma', 'mes', 'aplicadoEm').get(),
   ]);
-  const n = await calcularNiveis(alunosSnap.docs);
-  const alunos = alunosSnap.docs.map((d) => d.data());
+  const n = await calcularNiveis(alunos);
   const docs = gruposSnap.docs.map((d) => d.data());
   return Object.keys(porSerie).sort().flatMap((serie) => porSerie[serie].map((turma) => {
     const daTurma = alunos.filter((a) => a.turma === turma);

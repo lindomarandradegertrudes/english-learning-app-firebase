@@ -8,7 +8,7 @@
  *   config/geral.cadastroFechado = true quando o professor fecha o cadastro pelo link (começa aberto)
  * A turma é "6ºA", "7ºB"...; a série ("6º") vem da turma e decide quais casos o aluno vê.
  */
-import { db, erro, esquecerAlunos, dominiosAlunos } from './base.js';
+import { db, erro, esquecerAlunos, esquecerAlunosCompactos, alunosCompactos, dominiosAlunos } from './base.js';
 import { calcularNiveis, recalcularResumosNiveis } from './questionarios.js';
 
 const MINUSCULAS = ['da', 'de', 'do', 'das', 'dos', 'e'];
@@ -76,18 +76,14 @@ export function lerLista(texto, dominios) {
 }
 
 async function lista() {
-  const s = await db().collection('alunos').select('nome', 'turma', 'resumoNivel').get();
-  return s.docs.map((d) => ({
-    email: d.id, nome: d.get('nome'), turma: d.get('turma'), resumoNivel: d.get('resumoNivel'),
-  }))
-    .sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
+  return (await alunosCompactos()).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome));
 }
 
 let cadastroCache = null;
 const CACHE_LISTA_MS = 300000;
 let listaAlunosCache = null;
 let listaAlunosBrutaCache = null;
-export const esquecerCacheAlunosPainel = () => { listaAlunosCache = null; listaAlunosBrutaCache = null; };
+export const esquecerCacheAlunosPainel = () => { listaAlunosCache = null; listaAlunosBrutaCache = null; esquecerAlunosCompactos(); };
 export async function cadastroAberto() {
   if (cadastroCache && cadastroCache.ate > Date.now()) return cadastroCache.v;
   const s = await db().collection('config').doc('geral').get();
@@ -120,7 +116,7 @@ export async function profListarAlunos(eu) {
     cadastroAberto: aberto,
     turmas,
     alunos: alunos.map((a) => {
-      const { resumoNivel, ...publico } = a;
+      const { resumoNivel, serie, porLink, ...publico } = a;
       return { ...publico, ...(n.niveis[a.email] || { media: null, nivel: '', avaliacoes: 0 }) };
     }),
   };
@@ -192,8 +188,8 @@ export async function turmasRegistradas(forcar) {
 
 export async function listarTurmas(forcar) {
   if (!forcar && turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
-  const [a, t] = await Promise.all([db().collection('alunos').select('turma').get(), turmasRegistradas(forcar)]);
-  const turmas = combinarTurmas(a.docs.map((d) => d.get('turma')), t);
+  const [a, t] = await Promise.all([alunosCompactos(forcar), turmasRegistradas(forcar)]);
+  const turmas = combinarTurmas(a.map((d) => d.turma), t);
   cachearTurmas(turmas);
   return turmas;
 }

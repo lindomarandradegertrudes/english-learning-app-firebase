@@ -95,6 +95,18 @@ async function exerciciosDaSerie(serie) {
   return (await db().collection('exercicios').where('serie', '==', serie).get()).docs.map((d) => d.data());
 }
 
+// Exercícios liberados (banco do Meu reforço): cada aluno que abre o reforço relia todos eles.
+let LIBERADOS = null;
+const LIBERADOS_MS = 120000;
+export const esquecerExerciciosLiberados = () => { LIBERADOS = null; };
+export async function exerciciosLiberados() {
+  const cache = String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+  if (cache && LIBERADOS && LIBERADOS.ate > Date.now()) return LIBERADOS.v;
+  const v = (await db().collection('exercicios').where('liberado', '==', true).get()).docs.map((d) => d.data());
+  if (cache) LIBERADOS = { v, ate: Date.now() + LIBERADOS_MS };
+  return v;
+}
+
 /** Habilidades da série com a ficha e o tamanho do banco (cadeados dos casos + exercícios liberados/ocultos). */
 async function listaDaSerie(serie) {
   const [editadas, casos, exs] = await Promise.all([fichasEditadas(), cadeadosDosCasos(serie), exerciciosDaSerie(serie)]);
@@ -291,6 +303,7 @@ export async function profLiberarMaterialHabilidade(eu, id, liberar) {
   const b = db().batch();
   s.docs.forEach((d) => b.update(d.ref, { liberado: liberar !== false }));
   await b.commit();
+  esquecerExerciciosLiberados();
   return profHabilidades(eu, serie);
 }
 
@@ -300,6 +313,7 @@ export async function profExcluirExercicio(eu, exId) {
   const s = await ref.get();
   if (!s.exists) throw erro('Exercício não encontrado. Recarregue a página.');
   await ref.delete();
+  esquecerExerciciosLiberados();
   return profExerciciosHabilidade(eu, s.data().hab);
 }
 

@@ -8,7 +8,7 @@
  * O JSON do caso e o estado da jogada ficam como texto: o Firestore não aceita listas dentro de listas (ex.: respostas do "montar").
  * Id da jogada: "<caso>~<email>~<número>" — dá para achar o caso sem ler o banco e evita jogadas duplicadas.
  */
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import {
   CUSTO_DICA, CUSTO_ERRO, MAX_ERROS, STATUS_CASO, SERIE_TODAS,
   estadoInicial_, corrigirTrava_, casoParaAluno_, visaoJogada_, patente_, avancar_, validarCaso_, somaPontos_,
@@ -541,13 +541,13 @@ function cadeadosDa(caso, estados, serie) {
 export async function profResultadosCaso(eu, id, turma) {
   exigirProfessor(eu);
   const caso = await lerCaso(id);
-  const [versoes, alunosSnap, todosCasos] = await Promise.all([
-    versoesDaMissao(caso), db().collection('alunos').get(), casosDaLista(),
+  const [versoes, todosAlunos, todosCasos] = await Promise.all([
+    versoesDaMissao(caso), alunosCompactos(), casosDaLista(),
   ]);
-  const niveis = await calcularNiveis(alunosSnap.docs);
+  const niveis = await calcularNiveis(todosAlunos);
   const ids = versoes.map((v) => v.id);
   const porId = new Map(versoes.map((v) => [v.id, v]));
-  const todos = alunosSnap.docs.map((d) => d.data());
+  const todos = todosAlunos;
   const turmas = [...new Set(todos.filter((a) => caso.serie === SERIE_TODAS || a.serie === caso.serie).map((a) => a.turma))].sort();
   turma = turmas.includes(turma) ? turma : (turmas[0] || '');
   const alunos = todos.filter((a) => a.turma === turma).sort((a, b) => a.nome.localeCompare(b.nome));

@@ -8,7 +8,7 @@
  *   alunos/{email}.resumoNivel { versao, soma, avaliacoes } — média em cache, atualizada junto às respostas.
  *   config/geral        { faixaBasico, faixaIntermediario, faixaAvancado }
  */
-import { db, erro, ehTurmaTeste, comAlunoTeste } from './base.js';
+import { db, erro, ehTurmaTeste, comAlunoTeste, alunosCompactos, esquecerAlunosCompactos } from './base.js';
 import { apagarTreinos } from './treinos-rec.js';
 import { SERIES } from './regras.js';
 import { apagarAnexosDaTda } from './anexos.js';
@@ -160,15 +160,16 @@ export async function recalcularResumosNiveis(emails) {
     gravar.slice(i, i + 400).forEach(({ ref, resumo }) => lote.update(ref, { resumoNivel: resumo }));
     await lote.commit();
   }
+  esquecerAlunosCompactos();
 }
 
 /** Média simples de todos os questionários respondidos (diagnóstico + mensais) de cada aluno: { email: { media, nivel, avaliacoes } }. */
 export async function calcularNiveis(alunosCarregados) {
-  const [alunosSnap, faixas] = await Promise.all([
-    alunosCarregados ? Promise.resolve(null) : db().collection('alunos').select('email', 'resumoNivel').get(),
+  const [alunosLidos, faixas] = await Promise.all([
+    alunosCarregados ? Promise.resolve(alunosCarregados) : alunosCompactos(),
     lerFaixas(),
   ]);
-  const alunos = (alunosCarregados || alunosSnap.docs).map(dadosAluno);
+  const alunos = alunosLidos.map(dadosAluno);
   if (alunos.every((a) => resumoValido(a.resumoNivel))) {
     const niveis = {};
     alunos.forEach((a) => {
@@ -195,6 +196,7 @@ export async function calcularNiveis(alunosCarregados) {
     });
     await lote.commit();
   }
+  esquecerAlunosCompactos();
   return { niveis: res, faixas };
 }
 
@@ -299,10 +301,9 @@ export async function alunoResponder(eu, id, marcadas, saidas, automatico) {
 // ---------- Professor ----------
 
 export async function turmasPorSerie() {
-  const s = await db().collection('alunos').select('turma', 'serie').get();
+  const s = await alunosCompactos();
   const res = {};
-  s.docs.forEach((d) => {
-    const a = d.data();
+  s.forEach((a) => {
     (res[a.serie] = res[a.serie] || new Set()).add(a.turma);
   });
   Object.keys(res).forEach((k) => { res[k] = [...res[k]].sort(); });
@@ -316,10 +317,10 @@ export async function profListarQuestionarios(eu) {
     db().collection('questionarios').get(),
     db().collection('respostas').select('questionarioId', 'email').get(),
     turmasPorSerie(),
-    db().collection('alunos').select('serie').get(),
+    alunosCompactos(),
   ]);
   const serieDe = {};
-  alunos.docs.forEach((d) => { serieDe[d.id] = d.data().serie; });
+  alunos.forEach((a) => { serieDe[a.email] = a.serie; });
   const agora = Date.now();
   const v = qs.docs.map((d) => doDoc(d.data())).filter((q) => q.tipo !== 'tda').map((q) => ({
     id: q.id, tipo: q.tipo, serie: q.serie, mes: q.mes, titulo: q.titulo, status: q.status, monitorar: q.monitorar, tempo: q.tempo, cor: q.cor,
@@ -485,8 +486,8 @@ export async function profResultadosQuestionario(eu, id) {
     const atual = cacheResultadosQuestionario.get(chaveCache);
     if (atual && atual.ate > Date.now()) return atual.v;
   }
-  const [alunosSnap, rs] = await Promise.all([
-    db().collection('alunos').where('serie', '==', q.serie).get(),
+  const [todosAlunos, rs] = await Promise.all([
+    alunosCompactos(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
   ]);
   const respostas = {};
@@ -496,7 +497,7 @@ export async function profResultadosQuestionario(eu, id) {
     try { det = r.detalheJson ? JSON.parse(r.detalheJson) : null; } catch (e) { /* sem detalhe */ }
     respostas[r.email] = { ...r, detalhe: det };
   });
-  const alunos = comAlunoTeste(alunosSnap.docs.map((d) => d.data()), q.serie, (e) => !!respostas[e]).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
+  const alunos = comAlunoTeste(todosAlunos.filter((a) => a.serie === q.serie), q.serie, (e) => !!respostas[e]).sort((a, b) => a.turma.localeCompare(b.turma) || a.nome.localeCompare(b.nome)).map((a) => {
     const r = respostas[a.email];
     return {
       email: a.email, nome: a.nome, turma: a.turma,

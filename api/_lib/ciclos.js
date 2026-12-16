@@ -15,7 +15,7 @@
  *                        reforco: 0|1|2, reforcos:[{email, missoes}], criadoEm, fechadoEm }
  */
 import { randomUUID } from 'node:crypto';
-import { db, erro, ehTurmaTeste, ehEmailTeste } from './base.js';
+import { db, erro, ehTurmaTeste, ehEmailTeste, alunosCompactos } from './base.js';
 import { casosDaLista } from './casos.js';
 import { agruparMissoes, degrauDoAluno } from './degraus.js';
 import { idResposta, calcularNiveis, recalcularResumosNiveis } from './questionarios.js';
@@ -208,11 +208,11 @@ export async function ciclosComoAvaliacoes() {
 export async function profListarCiclos(eu) {
   exigirProfessor(eu);
   const [cs, missoes, alunos, notas] = await Promise.all([
-    db().collection('ciclos').get(), missoesDoBanco(), db().collection('alunos').select('turma', 'serie').get(),
+    db().collection('ciclos').get(), missoesDoBanco(), alunosCompactos(),
     db().collection('respostas').where('origem', '==', 'jogos').select('questionarioId', 'percentual', 'email').get(),
   ]);
   const porTurma = {}, turmas = new Map();
-  alunos.docs.forEach((d) => { const a = d.data(); porTurma[a.turma] = (porTurma[a.turma] || 0) + 1; turmas.set(a.turma, a.serie); });
+  alunos.forEach((a) => { porTurma[a.turma] = (porTurma[a.turma] || 0) + 1; turmas.set(a.turma, a.serie); });
   const ns = notas.docs.map((d) => d.data()).filter((r) => !ehEmailTeste(r.email));
   return {
     turmas: [...turmas].map(([turma, serie]) => ({ turma, serie })).sort((a, b) => a.serie.localeCompare(b.serie) || a.turma.localeCompare(b.turma)),
@@ -263,7 +263,7 @@ export async function profSalvarCiclo(eu, dados) {
 
   const turmas = [...new Set((dados.turmas || []).map(String))];
   if (!turmas.length) throw erro('Marque pelo menos uma turma.');
-  const daSerie = new Map((await db().collection('alunos').select('turma', 'serie').get()).docs.map((d) => [d.get('turma'), d.get('serie')]));
+  const daSerie = new Map((await alunosCompactos()).map((a) => [a.turma, a.serie]));
   turmas.forEach((t) => {
     if (!daSerie.has(t)) throw erro('Turma inválida: ' + t);
     if (daSerie.get(t) !== serie) throw erro(`A turma ${t} não é do ${serie} ano.`);
@@ -317,13 +317,13 @@ export async function profProrrogarCiclo(eu, id, email, data) {
 export async function profResultadosCiclo(eu, id) {
   exigirProfessor(eu);
   const c = await lerCiclo(id);
-  const [casos, alunosSnap, notasSnap] = await Promise.all([
-    casosDaLista(), db().collection('alunos').where('turma', '==', c.turma).get(),
+  const [casos, todosAlunos, notasSnap] = await Promise.all([
+    casosDaLista(), alunosCompactos(),
     db().collection('respostas').where('questionarioId', '==', c.id).get(),
   ]);
-  const niv = await calcularNiveis(alunosSnap.docs);
+  const alunos = todosAlunos.filter((a) => a.turma === c.turma).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const niv = await calcularNiveis(alunos);
   const missoes = await missoesDoBanco(casos);
-  const alunos = alunosSnap.docs.map((d) => d.data()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const prim = await primeirasDos(alunos.map((a) => a.email));
   const notas = Object.fromEntries(notasSnap.docs.map((d) => [d.get('email'), d.get('percentual')]));
   const comDegrau = new Set(casos.filter((x) => Number(x.degrau)).map((x) => x.id));

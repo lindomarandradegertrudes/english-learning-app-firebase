@@ -11,7 +11,7 @@
  *   config/geral          { diariaVerde, diariaAmarelo, diariaLaranja } (percentual mínimo de cada faixa)
  */
 import { randomUUID } from 'node:crypto';
-import { db, erro } from './base.js';
+import { db, erro, alunosCompactos } from './base.js';
 import { turmasPorSerie } from './questionarios.js';
 
 export const STATUS_DIARIA = ['E', 'N', 'D', ''];
@@ -135,8 +135,8 @@ export async function profDiariasDados(eu, turma, periodoId) {
   const [periodos, turmas, faixas] = await Promise.all([lerPeriodos(), turmasValidas(), lerFaixasDiarias()]);
   turma = turmas.includes(turma) ? turma : turmas[0] || '';
   const periodo = periodos.find((p) => p.id === periodoId) || periodoAtual(periodos) || periodos[0] || null;
-  const [alunosSnap, aulas, marcSnap] = await Promise.all([
-    turma ? db().collection('alunos').where('turma', '==', turma).get() : null,
+  const [todosAlunos, aulas, marcSnap] = await Promise.all([
+    turma ? alunosCompactos() : null,
     turma ? aulasDaTurma(turma, periodo) : [],
     turma ? db().collection('marcacoes').where('turma', '==', turma).get() : null,
   ]);
@@ -145,7 +145,7 @@ export async function profDiariasDados(eu, turma, periodoId) {
   if (marcSnap) marcSnap.docs.forEach((d) => { const m = d.data(); if (ids.has(m.aulaId) && m.status) marcacoes[m.aulaId + '|' + m.email] = m.status; });
   return {
     turma, turmas, periodos, periodo, hoje: hoje(), faixas, aulas, marcacoes,
-    alunos: alunosSnap ? alunosSnap.docs.map((d) => ({ email: d.data().email, nome: d.data().nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) : [],
+    alunos: todosAlunos ? todosAlunos.filter((a) => a.turma === turma).map((a) => ({ email: a.email, nome: a.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) : [],
   };
 }
 
@@ -307,14 +307,14 @@ export async function profPlanilhaDiarias(eu, periodoId) {
   const p = (await lerPeriodos()).find((x) => x.id === periodoId);
   if (!p) throw erro('Escolha um período.');
   const [turmas, faixas, alunosSnap, aulasSnap, marcSnap] = await Promise.all([
-    turmasValidas(), lerFaixasDiarias(), db().collection('alunos').select('email', 'nome', 'turma', 'serie').get(),
+    turmasValidas(), lerFaixasDiarias(), alunosCompactos(),
     db().collection('aulas').where('data', '>=', p.inicio).where('data', '<=', p.fim).select('id', 'turma', 'data', 'descricao', 'periodoId').get(),
     db().collection('marcacoes').where('data', '>=', p.inicio).where('data', '<=', p.fim).select('aulaId', 'email', 'status', 'turma', 'data').get(),
   ]);
   const marc = {};
   marcSnap.docs.forEach((d) => { marc[d.data().aulaId + '|' + d.data().email] = d.data().status; });
   const aulas = aulasSnap.docs.map((d) => d.data()).sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id));
-  const alunos = alunosSnap.docs.map((d) => d.data());
+  const alunos = alunosSnap;
   return {
     periodo: p, faixas,
     turmas: turmas.map((t) => {

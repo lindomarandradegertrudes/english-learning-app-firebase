@@ -10,7 +10,7 @@
  * TDA em grupo: cada grupo vai uma vez só no pedido (código "G…", com os primeiros nomes) e o rascunho vale para todos do grupo.
  */
 import { createHash } from 'node:crypto';
-import { db, erro, alunoTeste } from './base.js';
+import { db, erro, alunoTeste, alunosCompactos } from './base.js';
 import { idResposta } from './questionarios.js';
 import { lerTda, profResultadosTda, correcaoDe } from './tdas.js';
 import { idReescrita } from './reescritas.js';
@@ -74,15 +74,15 @@ export function extrairJson(texto) {
  */
 async function dadosDaTda(q, alvo) {
   const rw = alvo === 'reescrita';
-  const [alunosSnap, ents, notas, rws, equipes] = await Promise.all([
-    db().collection('alunos').where('serie', '==', q.serie).get(),
+  const [todosAlunos, ents, notas, rws, equipes] = await Promise.all([
+    alunosCompactos(),
     db().collection('entregas').where('tdaId', '==', q.id).get(),
     db().collection('respostas').where('questionarioId', '==', q.id).get(),
     rw ? db().collection('reescritas').where('tdaId', '==', q.id).get() : null,
     ehGrupo(q) ? equipesDaTda(q.id) : [],
   ]);
   const alunos = {};
-  alunosSnap.docs.forEach((d) => { alunos[d.data().email] = d.data(); });
+  todosAlunos.filter((a) => a.serie === q.serie).forEach((a) => { alunos[a.email] = a; });
   const teste = alunoTeste(q.serie);
   if (teste) alunos[teste.email] = teste; // Aluno Teste: entra no pedido se tiver entrega
   // Unidade do pedido: o aluno ou o grupo inteiro (membros da série).

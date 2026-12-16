@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { db, erro } from './base.js';
 import { catalogoDaSerie, nomeHabilidade } from './habilidades.js';
-import { cadeadosDosCasos, fichaDe, fichasEditadas } from './fichas.js';
+import { cadeadosDosCasos, fichaDe, fichasEditadas, exerciciosLiberados } from './fichas.js';
 import { travaDoExercicio, CADEADOS_POR_TREINO } from './treinos-rec.js';
 import { perfilDoAluno } from './dificuldades.js';
 
@@ -33,8 +33,8 @@ function embaralhar(lista) {
 /** Banco da série: [{ hab, origem, trava }] (cadeados dos casos + exercícios liberados das habilidades da série e da Base). */
 export async function bancoReforco(serie) {
   const cat = new Set(catalogoDaSerie(serie).map((h) => h.id));
-  const [casos, exs] = await Promise.all([cadeadosDosCasos(serie), db().collection('exercicios').where('liberado', '==', true).get()]);
-  return [...casos, ...exs.docs.map((d) => d.data()).filter((x) => cat.has(x.hab)).map((x) => ({ hab: x.hab, origem: 'ex:' + x.id, trava: travaDoExercicio(x) }))];
+  const [casos, exs] = await Promise.all([cadeadosDosCasos(serie), exerciciosLiberados()]);
+  return [...casos, ...exs.filter((x) => cat.has(x.hab)).map((x) => ({ hab: x.hab, origem: 'ex:' + x.id, trava: travaDoExercicio(x) }))];
 }
 
 /** As 2 habilidades mais fracas que têm exercícios no banco (primeiro as dificuldades). */
