@@ -8,7 +8,7 @@
  *   turmas/{turma}  { turma, serie, criadaEm }
  */
 import { db, erro, esquecerAlunos, dominiosAlunos, alunoTeste, EMAILS_TESTE } from './base.js';
-import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas, esquecerCacheAlunosPainel } from './alunos.js';
+import { formatarNome, formatarTurma, combinarTurmas, cachearTurmas, listarTurmas, esquecerTurmas, profListarAlunos, cadastroAberto, garantirTurmas, esquecerCacheAlunosPainel, listaAlunosBruta, turmasRegistradas } from './alunos.js';
 import { calcularNiveis, NIVEIS, recalcularResumosNiveis } from './questionarios.js';
 
 function exigirProfessor(eu) { if (!eu.professor) throw erro('Só o professor pode fazer isso.', 403); }
@@ -37,28 +37,28 @@ export async function emLotes(ops) {
 export async function profTurmas(eu) {
   exigirProfessor(eu);
   if (resumoTurmasCache && resumoTurmasCache.ate > Date.now()) return resumoTurmasCache.v;
-  const [alunos, aberto, docs, questionarios, respostas, entregas, rascunhos] = await Promise.all([
-    db().collection('alunos').select('turma', 'nome', 'email', 'resumoNivel').get(),
+  const [alunos, aberto, turmasIds, questionarios, respostas, entregas, rascunhos] = await Promise.all([
+    listaAlunosBruta(),
     cadastroAberto(),
-    db().collection('turmas').select().get(),
+    turmasRegistradas(),
     db().collection('questionarios').select('id', 'tipo', 'serie', 'mes', 'titulo', 'status').get(),
     db().collection('respostas').where('email', 'in', EMAILS_TESTE).select('questionarioId', 'email', 'pontuacao', 'total', 'percentual', 'origem', 'respondidoEm').get(),
     db().collection('entregas').where('email', 'in', EMAILS_TESTE).select('tdaId', 'email', 'atualizadoEm', 'enviadoEm').get(),
     db().collection('rascunhos').where('email', 'in', EMAILS_TESTE).select('tdaId', 'email', 'atualizadoEm').get(),
   ]);
-  const n = await calcularNiveis(alunos.docs);
+  const n = await calcularNiveis(alunos);
   // Turmas que só existiam pelos alunos (ex.: vindas da importação) ganham o registro próprio.
-  const comDoc = new Set(docs.docs.map((d) => d.id));
-  const turmas = combinarTurmas(alunos.docs.map((d) => d.get('turma')), docs.docs.map((d) => d.id));
+  const comDoc = new Set(turmasIds);
+  const turmas = combinarTurmas(alunos.map((a) => a.turma), turmasIds);
   cachearTurmas(turmas);
   await garantirTurmas(turmas.filter((t) => !comDoc.has(t)));
   const res = turmas.map((t) => ({ turma: t, serie: t.slice(0, 2), total: 0, niveis: Object.fromEntries(NIVEIS.map((x) => [x, 0])), semNivel: 0 }));
   const por = Object.fromEntries(res.map((t) => [t.turma, t]));
-  alunos.docs.forEach((d) => {
-    const t = por[formatarTurma(d.get('turma'))];
+  alunos.forEach((a) => {
+    const t = por[formatarTurma(a.turma)];
     if (!t) return;
     t.total++;
-    const nv = n.niveis[d.id];
+    const nv = n.niveis[a.email];
     if (nv && nv.nivel) t.niveis[nv.nivel]++; else t.semNivel++;
   });
   const atividades = Object.fromEntries(questionarios.docs.map((d) => [d.id, d.data()]));
@@ -102,9 +102,9 @@ export async function profTurmas(eu) {
     return { email: t.email, nome: t.nome, serie: t.serie, turma: t.turma, atividades: itens };
   });
   const resumo = {
-    turmas: res, niveis: NIVEIS, totalAlunos: alunos.size, cadastroAberto: aberto,
+    turmas: res, niveis: NIVEIS, totalAlunos: alunos.length, cadastroAberto: aberto,
     testes,
-    alunos: alunos.docs.map((d) => ({ email: d.id, nome: String(d.get('nome') || ''), turma: formatarTurma(d.get('turma')), nivel: (n.niveis[d.id] || {}).nivel || '' }))
+    alunos: alunos.map((a) => ({ email: a.email, nome: String(a.nome || ''), turma: formatarTurma(a.turma), nivel: (n.niveis[a.email] || {}).nivel || '' }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
   };
   resumoTurmasCache = { v: resumo, ate: Date.now() + RESUMO_TURMAS_MS };

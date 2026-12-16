@@ -86,7 +86,8 @@ async function lista() {
 let cadastroCache = null;
 const CACHE_LISTA_MS = 300000;
 let listaAlunosCache = null;
-export const esquecerCacheAlunosPainel = () => { listaAlunosCache = null; };
+let listaAlunosBrutaCache = null;
+export const esquecerCacheAlunosPainel = () => { listaAlunosCache = null; listaAlunosBrutaCache = null; };
 export async function cadastroAberto() {
   if (cadastroCache && cadastroCache.ate > Date.now()) return cadastroCache.v;
   const s = await db().collection('config').doc('geral').get();
@@ -94,13 +95,25 @@ export async function cadastroAberto() {
   return cadastroCache.v;
 }
 
+/**
+ * Lista crua da coleção "alunos" (nome, turma, e-mail e resumoNivel), com o mesmo cache de 5 min de profListarAlunos.
+ * profTurmas usa esta mesma função: assim, quando o professor abre as abas Turmas e Alunos, a coleção inteira
+ * só é lida uma vez (a 2ª aba reaproveita o cache), em vez de cada aba ler a coleção por conta própria.
+ */
+export async function listaAlunosBruta() {
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app' && listaAlunosBrutaCache && listaAlunosBrutaCache.ate > Date.now()) return listaAlunosBrutaCache.v;
+  const v = await lista();
+  if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app') listaAlunosBrutaCache = { v, ate: Date.now() + CACHE_LISTA_MS };
+  return v;
+}
+
 /** Lista com a média e o nível de cada aluno (questionários), as faixas dos níveis e se o cadastro pelo link está aberto. */
 export async function profListarAlunos(eu) {
   exigirProfessor(eu);
   if (String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app' && listaAlunosCache && listaAlunosCache.ate > Date.now()) return listaAlunosCache.v;
-  const [alunos, aberto, docsTurmas] = await Promise.all([lista(), cadastroAberto(), db().collection('turmas').select().get()]);
+  const [alunos, aberto, turmasIds] = await Promise.all([listaAlunosBruta(), cadastroAberto(), turmasRegistradas()]);
   const n = await calcularNiveis(alunos);
-  const turmas = combinarTurmas(alunos.map((a) => a.turma), docsTurmas.docs.map((d) => d.id));
+  const turmas = combinarTurmas(alunos.map((a) => a.turma), turmasIds);
   cachearTurmas(turmas);
   const v = {
     faixas: n.faixas,
@@ -159,21 +172,32 @@ export async function profExcluirAluno(eu, email) {
 
 /**
  * Turmas que existem: as criadas na aba Turmas (coleção turmas/{turma}, mesmo vazias) e as que têm alunos.
- * Cópia de 60 s para o cadastro pelo link; a aba Turmas lê sempre (forcar).
+ * Cópia de 60 s para o cadastro pelo link; quem precisa de certeza (criar/renomear/excluir turma) usa forcar.
  */
 let turmasCache = null;
 export function cachearTurmas(turmas) {
   turmasCache = { turmas, ate: Date.now() + 60000 };
 }
 
+let turmasRegistradasCache = null;
+/** Só os ids da coleção "turmas", com cache de 60 s — profListarAlunos e profTurmas usam esta mesma cópia em vez de
+ * cada um ler a coleção por conta própria. */
+export async function turmasRegistradas(forcar) {
+  if (!forcar && turmasRegistradasCache && turmasRegistradasCache.ate > Date.now()) return turmasRegistradasCache.v;
+  const t = await db().collection('turmas').select().get();
+  const v = t.docs.map((d) => d.id);
+  turmasRegistradasCache = { v, ate: Date.now() + 60000 };
+  return v;
+}
+
 export async function listarTurmas(forcar) {
   if (!forcar && turmasCache && turmasCache.ate > Date.now()) return turmasCache.turmas;
-  const [a, t] = await Promise.all([db().collection('alunos').select('turma').get(), db().collection('turmas').select().get()]);
-  const turmas = combinarTurmas(a.docs.map((d) => d.get('turma')), t.docs.map((d) => d.id));
+  const [a, t] = await Promise.all([db().collection('alunos').select('turma').get(), turmasRegistradas(forcar)]);
+  const turmas = combinarTurmas(a.docs.map((d) => d.get('turma')), t);
   cachearTurmas(turmas);
   return turmas;
 }
-export const esquecerTurmas = () => { turmasCache = null; };
+export const esquecerTurmas = () => { turmasCache = null; turmasRegistradasCache = null; };
 
 /** Garante o registro turmas/{turma} (assim a turma não some quando o último aluno sai ou troca de turma). */
 export async function garantirTurmas(lista) {
