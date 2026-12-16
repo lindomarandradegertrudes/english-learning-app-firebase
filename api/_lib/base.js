@@ -150,15 +150,38 @@ export async function buscarAluno(email) {
 // inteira cada um com seus próprios campos (~1 leitura por aluno em cada consulta); agora dividem esta leitura.
 let COMPACTOS = null;
 const COMPACTOS_MS = 300000;
+
+const EM_VOO = new Map();
+/** Pedidos simultâneos iguais (uma tela dispara vários de uma vez) dividem a mesma leitura em vez de cada um ler o banco. */
+export function umaVez(chave, produzir) {
+  if (EM_VOO.has(chave)) return EM_VOO.get(chave);
+  const p = Promise.resolve().then(produzir).finally(() => EM_VOO.delete(chave));
+  EM_VOO.set(chave, p);
+  return p;
+}
+
+const cacheLigado = () => String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+const compactoDoDoc = (d) => ({
+  email: d.id, nome: d.get('nome'), turma: d.get('turma'), serie: d.get('serie'), porLink: d.get('porLink'), resumoNivel: d.get('resumoNivel'),
+});
+
 export async function alunosCompactos(forcar) {
-  const cache = String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
+  const cache = cacheLigado();
   if (cache && !forcar && COMPACTOS && COMPACTOS.ate > Date.now()) return COMPACTOS.v.slice();
-  const s = await db().collection('alunos').select('nome', 'turma', 'serie', 'porLink', 'resumoNivel').get();
-  const v = s.docs.map((d) => ({
-    email: d.id, nome: d.get('nome'), turma: d.get('turma'), serie: d.get('serie'), porLink: d.get('porLink'), resumoNivel: d.get('resumoNivel'),
-  }));
-  if (cache) COMPACTOS = { v, ate: Date.now() + COMPACTOS_MS };
+  const v = await umaVez('alunos-compactos' + (forcar ? '!' : ''), async () => {
+    const s = await db().collection('alunos').select('nome', 'turma', 'serie', 'porLink', 'resumoNivel').get();
+    const lista = s.docs.map(compactoDoDoc);
+    if (cache) COMPACTOS = { v: lista, ate: Date.now() + COMPACTOS_MS };
+    return lista;
+  });
   return v.slice();
+}
+
+/** Alunos de uma turma: usa a lista completa se já estiver em memória; senão lê só a turma (≈35 leituras em vez de todos). */
+export async function alunosDaTurmaCompactos(turma) {
+  if (cacheLigado() && COMPACTOS && COMPACTOS.ate > Date.now()) return COMPACTOS.v.filter((a) => a.turma === turma);
+  const s = await db().collection('alunos').where('turma', '==', turma).select('nome', 'turma', 'serie', 'porLink', 'resumoNivel').get();
+  return s.docs.map(compactoDoDoc);
 }
 export const esquecerAlunosCompactos = () => { COMPACTOS = null; };
 

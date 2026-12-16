@@ -15,7 +15,7 @@
  *                        reforco: 0|1|2, reforcos:[{email, missoes}], criadoEm, fechadoEm }
  */
 import { randomUUID } from 'node:crypto';
-import { db, erro, ehTurmaTeste, ehEmailTeste, alunosCompactos } from './base.js';
+import { db, erro, ehTurmaTeste, ehEmailTeste, alunosCompactos, alunosDaTurmaCompactos } from './base.js';
 import { casosDaLista } from './casos.js';
 import { agruparMissoes, degrauDoAluno } from './degraus.js';
 import { idResposta, calcularNiveis, recalcularResumosNiveis } from './questionarios.js';
@@ -317,11 +317,11 @@ export async function profProrrogarCiclo(eu, id, email, data) {
 export async function profResultadosCiclo(eu, id) {
   exigirProfessor(eu);
   const c = await lerCiclo(id);
-  const [casos, todosAlunos, notasSnap] = await Promise.all([
-    casosDaLista(), alunosCompactos(),
+  const [casos, alunosDaTurma, notasSnap] = await Promise.all([
+    casosDaLista(), alunosDaTurmaCompactos(c.turma),
     db().collection('respostas').where('questionarioId', '==', c.id).get(),
   ]);
-  const alunos = todosAlunos.filter((a) => a.turma === c.turma).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const alunos = alunosDaTurma.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const niv = await calcularNiveis(alunos);
   const missoes = await missoesDoBanco(casos);
   const prim = await primeirasDos(alunos.map((a) => a.email));

@@ -10,7 +10,7 @@
  *                         liberado, lote, criadoEm }
  */
 import { FieldValue } from 'firebase-admin/firestore';
-import { db, erro } from './base.js';
+import { db, erro, umaVez } from './base.js';
 import { HABILIDADES, habilidadeDe, nomeHabilidade, semAcento, carregarExtras, criarHabilidade } from './habilidades.js';
 import { FICHAS_PADRAO, ALIAS_FICHAS } from './fichas-padrao.js';
 import { extrairJson } from './correcao-ia.js';
@@ -102,9 +102,11 @@ export const esquecerExerciciosLiberados = () => { LIBERADOS = null; };
 export async function exerciciosLiberados() {
   const cache = String(process.env.GCLOUD_PROJECT || '') !== 'demo-english-app';
   if (cache && LIBERADOS && LIBERADOS.ate > Date.now()) return LIBERADOS.v;
-  const v = (await db().collection('exercicios').where('liberado', '==', true).get()).docs.map((d) => d.data());
-  if (cache) LIBERADOS = { v, ate: Date.now() + LIBERADOS_MS };
-  return v;
+  return umaVez('exercicios-liberados', async () => {
+    const v = (await db().collection('exercicios').where('liberado', '==', true).get()).docs.map((d) => d.data());
+    if (cache) LIBERADOS = { v, ate: Date.now() + LIBERADOS_MS };
+    return v;
+  });
 }
 
 /** Habilidades da série com a ficha e o tamanho do banco (cadeados dos casos + exercícios liberados/ocultos). */

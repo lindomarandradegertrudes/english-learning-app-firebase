@@ -8,7 +8,7 @@
  * O JSON do caso e o estado da jogada ficam como texto: o Firestore não aceita listas dentro de listas (ex.: respostas do "montar").
  * Id da jogada: "<caso>~<email>~<número>" — dá para achar o caso sem ler o banco e evita jogadas duplicadas.
  */
-import { db, erro, alunosCompactos } from './base.js';
+import { db, erro, alunosCompactos, umaVez } from './base.js';
 import {
   CUSTO_DICA, CUSTO_ERRO, MAX_ERROS, STATUS_CASO, SERIE_TODAS,
   estadoInicial_, corrigirTrava_, casoParaAluno_, visaoJogada_, patente_, avancar_, validarCaso_, somaPontos_,
@@ -128,10 +128,12 @@ function invalidarListaCasos() {
 /** Casos para as telas que realmente precisam da lista completa. */
 export async function casosDaLista() {
   if (LISTA_CASOS && LISTA_CASOS.ate > Date.now()) return LISTA_CASOS.casos;
-  const docs = (await db().collection('casos').select(...CAMPOS_LISTA).get()).docs;
-  const casos = await casosDeDocsDaLista(docs);
-  LISTA_CASOS = { casos, ate: Date.now() + LISTA_CASOS_MS };
-  return casos;
+  return umaVez('casos-lista', async () => {
+    const docs = (await db().collection('casos').select(...CAMPOS_LISTA).get()).docs;
+    const casos = await casosDeDocsDaLista(docs);
+    LISTA_CASOS = { casos, ate: Date.now() + LISTA_CASOS_MS };
+    return casos;
+  });
 }
 
 /** Lista da série do aluno e da Trilha Base; inclui casos antigos que ele já jogou para calcular o degrau. */
@@ -142,12 +144,15 @@ export async function casosDaListaDoAluno(serie, jogadas) {
 
   let casos = LISTA_CASOS_POR_SERIE.get(serie);
   if (!casos || casos.ate <= Date.now()) {
-    const col = db().collection('casos');
-    const series = [...new Set([serie, SERIE_TODAS])];
-    const q = series.length === 1 ? col.where('serie', '==', series[0]) : col.where('serie', 'in', series);
-    const docs = (await q.select(...CAMPOS_LISTA).get()).docs;
-    casos = { casos: await casosDeDocsDaLista(docs), ate: Date.now() + LISTA_CASOS_MS };
-    LISTA_CASOS_POR_SERIE.set(serie, casos);
+    casos = await umaVez('casos-serie-' + serie, async () => {
+      const col = db().collection('casos');
+      const series = [...new Set([serie, SERIE_TODAS])];
+      const q = series.length === 1 ? col.where('serie', '==', series[0]) : col.where('serie', 'in', series);
+      const docs = (await q.select(...CAMPOS_LISTA).get()).docs;
+      const novo = { casos: await casosDeDocsDaLista(docs), ate: Date.now() + LISTA_CASOS_MS };
+      LISTA_CASOS_POR_SERIE.set(serie, novo);
+      return novo;
+    });
   }
 
   const [lista, minhas] = await Promise.all([Promise.resolve(casos.casos), jogadasPromise]);
