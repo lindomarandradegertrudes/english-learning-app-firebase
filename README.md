@@ -61,3 +61,8 @@ npm test        # testes do servidor no banco de mentira
 2. Na Vercel, criar as variáveis de `.env.example` (a chave da conta de serviço **só** lá, nunca no GitHub).
 3. Autorizar o domínio da Vercel em Firebase › Authentication › Configurações › Domínios autorizados.
 4. Anexos: em Firebase › Storage, ligar o Storage (pede o plano Blaze) e, na aba Regras, colar o conteúdo de `storage.rules` e publicar. O bucket padrão é `<projeto>.firebasestorage.app` (ou a variável `FIREBASE_STORAGE_BUCKET` na Vercel).
+
+## Licença
+
+Copyright (c) 2026 Lindomar Andrade Gertrudes. Todos os direitos reservados. Veja [LICENSE](LICENSE).
+

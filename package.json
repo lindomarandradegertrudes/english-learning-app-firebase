@@ -2,6 +2,8 @@
   "name": "english-learning-app-firebase",
   "private": true,
   "version": "0.1.0",
+  "author": "Lindomar Andrade Gertrudes",
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": "24.x"
